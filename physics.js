@@ -1,4 +1,4 @@
-// The Curling House v0.5.0 — deterministic pure simulation.
+// The Curling House v1.0.0 — deterministic pure simulation.
 // No DOM, no canvas, no Math.random: the same shot always slides the
 // same way, so pars/targets are solver-certified in tests and the
 // browser only animates the precomputed trajectory.
@@ -12,7 +12,7 @@
 // weight (light/standard/heavy before each stone) interact — the last
 // two ends cannot be taken without them (certified in tests/bot.js).
 
-export const VERSION = '0.5.0';
+export const VERSION = '1.0.0';
 
 export const TEE = 20;            // z of the button
 export const HOUSE_R = 1.9;       // outer ring radius

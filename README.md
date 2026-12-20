@@ -44,7 +44,7 @@ the shot stone, and count two.
   mirror every key. Settings cover screen shake, reduce-flashing,
   sound and volume.
 
-## Ends (v0.5.0) — twelve ends, three rinks, depth systems live
+## Ends (v1.0.0) — twelve ends, three rinks, depth systems live
 
 **The Dawn Loch** (I–IV)
 

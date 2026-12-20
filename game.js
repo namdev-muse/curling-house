@@ -1,4 +1,4 @@
-// The Curling House v0.5.0 — 3D curling stone puzzle (Three.js 0.160.0).
+// The Curling House v1.0.0 — 3D curling stone puzzle (Three.js 0.160.0).
 // Frozen loch at dawn: granite stones, red/yellow handles, tartan and
 // slate. The sim is pure in physics.js; this file renders it, animates
 // precomputed trajectories and owns input, audio and screens. M4 binds
