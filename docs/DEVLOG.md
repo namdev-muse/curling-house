@@ -27,3 +27,23 @@ serif display type, pine shore, snow banks, warming hut, lanterns.
   hack following the running stone, ice spray, WebAudio slide rumble /
   clacks / chimes, showpiece menu over the live loch, settings with
   shake / reduce-flashing / sound / volume.
+
+## v0.2.0 — Six ends (2026-12-20)
+
+M2: ends IV–VI join the sheet, sawtooth-paced after the three
+teaching ends.
+
+- **Corner Guards** (target 2, rest beat) — corner guards watch the
+  wings while the counter sits behind the right one; the middle is
+  open if your weight is true.
+- **Frozen Fast** (target 2) — two yellows frozen nose-to-tail on
+  the button behind a left guard; strike the front stone square.
+- **The Double** (target 3, climax) — two counters at an angle
+  behind a centre guard; the double takeout clears both, then the
+  third stone must draw.
+- Every target solver-certified with a replayable line; no-input /
+  straight / max-weight bots fail all six ends; seeded random shots
+  stay under the 8% gate (measured per end in `tests/bot.js`).
+- Menu panel compacted so six parchment end cards fit a 720p
+  viewport without scrolling; V–VI cards carry the Pine Hollow
+  district label ahead of the M3 relighting.
