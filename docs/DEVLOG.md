@@ -1,5 +1,35 @@
 # Devlog — The Curling House
 
+## v0.5.0 — First light on the loch (2026-12-20)
+
+M5: the PEAK presentation pass. No sim or balance change — the ice
+just finally looks like a place.
+
+- **Authored world detail:** dawn cloud bands and a low sun disc in
+  the sky; ice with deep-water patches, hairline cracks, broom arcs
+  and worn paint in the rings; wind-packed sparkle snow; board top
+  rails, posts and tartan club bunting; shoulder peaks behind the
+  mountains; snow dusting tucked into the pine tiers.
+- **The hut lives:** window muntins and sill snow, a green door with
+  a brass knob, woodpile, hooped barrels, icicles under the eaves,
+  warm window glow and chimney smoke drifting over the sheet.
+- **Light you can see:** lantern glow sprites, floodlight glow with
+  visible light cones on the night rink.
+- **Feedback in under a second:** flat chevron aim line with a
+  dotted arc bending with the chosen turn (line + turn only, still
+  no oracle); release spray and ring; clack rings sized by force; a
+  fading trail where the stone has actually been; gold rings under
+  counting red stones and slate under the best yellow, so the score
+  reads off the ice; gold sparkles over the house when an end falls.
+- **Frost reads:** deeper blue-white with a dark dashed rim — no
+  longer lost under floodlight glare.
+- **Menu/HUD:** a dominant Continue action above the end cards, SVG
+  icons everywhere (no blank glyph buttons), the result card docked
+  to the right so the house and final stones stay in view, rank
+  stamp clear of the text, and an aim camera that keeps the hack
+  stone visible above the hint.
+- Gentle snowfall over the loch, always.
+
 ## v0.4.0 — The brooms come out (2026-12-20)
 
 M4: the depth systems bind. Sweeping, frost and stone weight were
