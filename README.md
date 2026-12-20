@@ -35,11 +35,14 @@ the shot stone, and count two.
   systems already live in the deterministic sim and are unit-tested;
   they bind in play in a later milestone.
 
-## Ends (v0.1.0)
+## Ends (v0.2.0)
 
 1. **First Ice** — one yellow at the back of the house; learn weight.
 2. **The Guard** — a centre guard and a counter behind it.
 3. **The Button** — yellow on the button, guarded, with a second counter.
+4. **Corner Guards** — guards watch the wings; take the open middle.
+5. **Frozen Fast** — two yellows frozen nose-to-tail on the button.
+6. **The Double** — count three: a double takeout, then the draw.
 
 Every end's target is certified reachable by a solver search over
 legal discrete shots (tests only — never shown in game). No-input,

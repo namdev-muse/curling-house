@@ -1,4 +1,4 @@
-// The Curling House v0.1.0 — deterministic pure simulation.
+// The Curling House v0.2.0 — deterministic pure simulation.
 // No DOM, no canvas, no Math.random: the same shot always slides the
 // same way, so pars/targets are solver-certified in tests and the
 // browser only animates the precomputed trajectory.
@@ -11,7 +11,7 @@
 // and unit-tested here from M1 and bind in play at M4 — the UI shows
 // them as sealed "?" chips until then.
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export const TEE = 20;            // z of the button
 export const HOUSE_R = 1.9;       // outer ring radius
@@ -75,6 +75,27 @@ export const LEVELS = [
     opp: [{ x: 0.12, z: TEE + 0.05 }, { x: -0.5, z: 16.2 }, { x: 0.95, z: TEE - 0.7 }],
     frost: [{ x: -1.2, z: 18.1, r: 0.8 }, { x: 1.25, z: 17.2, r: 0.75 }],
     hint: 'Yellow sits on the button behind a guard. Shift the shot stone, then draw the second counter.',
+  },
+  {
+    name: 'Corner Guards', district: 'The Dawn Loch',
+    target: 2,
+    opp: [{ x: -1.05, z: 16.0 }, { x: 1.05, z: 16.0 }, { x: 0.55, z: TEE + 0.55 }],
+    frost: [{ x: 0, z: 17.4, r: 0.7 }],
+    hint: 'Corner guards watch the wings, not the middle. Take the open road — count two, chase three.',
+  },
+  {
+    name: 'Frozen Fast', district: 'Pine Hollow',
+    target: 2,
+    opp: [{ x: 0.1, z: TEE - 0.35 }, { x: 0.1, z: TEE + 0.03 }, { x: -0.8, z: 15.9 }],
+    frost: [{ x: 1.2, z: 17.8, r: 0.8 }],
+    hint: 'Two yellows frozen nose-to-tail on the button. Strike the front stone square and drive the pair apart.',
+  },
+  {
+    name: 'The Double', district: 'Pine Hollow',
+    target: 3,
+    opp: [{ x: -0.25, z: TEE - 0.5 }, { x: 0.35, z: TEE + 0.45 }, { x: 0, z: 15.7 }],
+    frost: [{ x: -1.15, z: 17.5, r: 0.8 }, { x: 1.15, z: 18.3, r: 0.75 }],
+    hint: 'Count three. A double takeout hides in the angle between the yellows — clear both, then draw the third.',
   },
 ];
 
