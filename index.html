@@ -6,7 +6,7 @@
 <title>The Curling House — stones on the dawn loch</title>
 <meta name="description" content="A 3D curling stone puzzle on a frozen loch at dawn. Aim, weight and curl: draw around guards, take out the shot stone, and count two.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=0.4.0">
+<link rel="stylesheet" href="style.css?v=0.5.0">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -25,7 +25,7 @@
   </div>
   <div id="systems" aria-label="depth systems">
     <span class="system-chip" id="chip-sweep">Brooms ×6 — S while sliding</span>
-    <span class="system-chip" id="chip-frost">Frost — white patches bite</span>
+    <span class="system-chip" id="chip-frost">Frost — blue-white patches bite</span>
     <span class="system-chip" id="chip-weight">Standard stone — the honest all-rounder</span>
   </div>
   <div id="hint"></div>
@@ -34,9 +34,9 @@
   <div id="controls">
     <div class="ctl-group">
       <span class="ctl-label">Aim</span>
-      <button id="aim-left" class="ctl-btn" aria-label="aim left">◀</button>
+      <button id="aim-left" class="ctl-btn" aria-label="aim left"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8z" fill="currentColor"/></svg></button>
       <span id="aim-read" class="ctl-read">0.0°</span>
-      <button id="aim-right" class="ctl-btn" aria-label="aim right">▶</button>
+      <button id="aim-right" class="ctl-btn" aria-label="aim right"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8z" fill="currentColor"/></svg></button>
     </div>
     <div class="ctl-group">
       <span class="ctl-label">Throw</span>
@@ -46,7 +46,7 @@
     </div>
     <div class="ctl-group">
       <span class="ctl-label">Curl</span>
-      <button id="curl-toggle" class="ctl-btn wide">↻ In-turn</button>
+      <button id="curl-toggle" class="ctl-btn wide">In-turn</button>
     </div>
     <div class="ctl-group">
       <span class="ctl-label">Stone</span>
@@ -55,9 +55,9 @@
     <button id="release">Release&nbsp;␣</button>
     <button id="sweep" class="ctl-btn wide" title="Sweep the running stone (S)" disabled>Sweep&nbsp;S</button>
     <div class="ctl-group small">
-      <button id="btn-restart" class="ctl-btn" title="Restart end (R)">⟲</button>
-      <button id="btn-pause" class="ctl-btn" title="Pause (P)">❚❚</button>
-      <button id="btn-menu" class="ctl-btn" title="Menu">☰</button>
+      <button id="btn-restart" class="ctl-btn" title="Restart end (R)" aria-label="restart end"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 2.3 5.6M4 21v-6h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="btn-pause" class="ctl-btn" title="Pause (P)" aria-label="pause"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4.4" height="16" rx="1" fill="currentColor"/><rect x="13.6" y="4" width="4.4" height="16" rx="1" fill="currentColor"/></svg></button>
+      <button id="btn-menu" class="ctl-btn" title="Menu" aria-label="menu"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
   </div>
 </div>
@@ -70,6 +70,7 @@
     <p id="menu-sub">Twelve ends on three rinks, dawn to floodlit night. Aim, weight
       and curl — then sweep the running stone, read the frost, and
       choose your stone before every release.</p>
+    <button id="btn-continue" class="menu-btn primary continue-btn">Play — End I · First Ice</button>
     <div id="end-cards"></div>
     <div id="menu-actions">
       <button id="btn-how" class="menu-btn">How to throw</button>
@@ -96,7 +97,7 @@
       ahead of it, so it runs farther and straighter. Six sweeps of
       stamina an end — spend them where they matter. Sweeping a stone
       that has settled, or with spent sweepers, is refused by name.</p>
-    <p><b>Frost</b> is the pale rough white on the sheet: stones die
+    <p><b>Frost</b> is the rough blue-white on the sheet: stones die
       in it and curl bites harder. Curl around it, throw through it
       firm, or sweep across it.</p>
     <p><b>Stone weight (W)</b> is chosen before each release. The
@@ -156,6 +157,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.4.0"></script>
+<script type="module" src="game.js?v=0.5.0"></script>
 </body>
 </html>

@@ -1,10 +1,14 @@
-// The Curling House v0.4.0 — 3D curling stone puzzle (Three.js 0.160.0).
+// The Curling House v0.5.0 — 3D curling stone puzzle (Three.js 0.160.0).
 // Frozen loch at dawn: granite stones, red/yellow handles, tartan and
 // slate. The sim is pure in physics.js; this file renders it, animates
 // precomputed trajectories and owns input, audio and screens. M4 binds
 // the depth systems: sweeping re-simulates the running stone from the
 // tap moment (the past trajectory is unchanged), frost patches are
 // painted on the sheet, and stone weight is chosen before each stone.
+// M5 is the PEAK presentation pass: authored ice/snow/sky detail,
+// lantern glow, hut smoke, bunting, clack rings, a fading stone trail,
+// counting-stone rings and a docked result card that leaves the house
+// in view. No sim or balance change.
 import * as THREE from 'three';
 import * as P from './physics.js';
 
@@ -74,6 +78,21 @@ function makeSkyTexture(stops, glow, stars) {
     sunGlow.addColorStop(1, glow[2]);
     g.fillStyle = sunGlow; g.fillRect(0, 0, 1024, 512);
   }
+  // Dawn cloud bands: long soft ellipses catching the light.
+  const crnd = lcg(913);
+  for (let i = 0; i < 26; i++) {
+    const cy = 120 + crnd() * 300, cx = crnd() * 1024, cw = 90 + crnd() * 260;
+    const cg = g.createRadialGradient(cx, cy, 4, cx, cy, cw);
+    const warm = cy > 300;
+    cg.addColorStop(0, warm ? 'rgba(255,214,170,0.20)' : 'rgba(226,234,242,0.13)');
+    cg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.save(); g.translate(cx, cy); g.scale(1, 0.16); g.translate(-cx, -cy);
+    g.fillStyle = cg; g.beginPath(); g.arc(cx, cy, cw, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  if (glow) { // low sun disc inside the glow
+    g.fillStyle = 'rgba(255,246,220,0.95)';
+    g.beginPath(); g.arc(300, 400, 17, 0, Math.PI * 2); g.fill();
+  }
   const rnd = lcg(77);
   g.fillStyle = 'rgba(255,255,255,0.8)';
   for (let i = 0; i < 220; i++) {
@@ -117,6 +136,29 @@ function paintIce() {
     const x = rnd() * w, z = rnd() * h, len = 60 + rnd() * 260;
     g.beginPath(); g.moveTo(x, z); g.lineTo(x + (rnd() - 0.5) * 14, z + len); g.stroke();
   }
+  // Deep-water patches under the ice + hairline cracks + broom arcs.
+  for (let i = 0; i < 46; i++) {
+    const x = rnd() * w, z = rnd() * h, r = 30 + rnd() * 130;
+    const pg = g.createRadialGradient(x, z, 4, x, z, r);
+    pg.addColorStop(0, rnd() < 0.5 ? 'rgba(96,138,172,0.20)' : 'rgba(226,240,246,0.20)');
+    pg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = pg; g.beginPath(); g.arc(x, z, r, 0, Math.PI * 2); g.fill();
+  }
+  g.strokeStyle = 'rgba(240,248,252,0.5)';
+  for (let i = 0; i < 34; i++) {
+    let x = rnd() * w, z = rnd() * h;
+    g.lineWidth = 0.8;
+    g.beginPath(); g.moveTo(x, z);
+    for (let j = 0; j < 5; j++) { x += (rnd() - 0.5) * 46; z += (rnd() - 0.5) * 46; g.lineTo(x, z); }
+    g.stroke();
+  }
+  for (let i = 0; i < 60; i++) {
+    g.strokeStyle = `rgba(255,255,255,${0.05 + rnd() * 0.07})`;
+    g.lineWidth = 5 + rnd() * 7;
+    g.beginPath();
+    g.arc(rnd() * w, rnd() * h, 26 + rnd() * 70, rnd() * Math.PI, rnd() * Math.PI + 1.2);
+    g.stroke();
+  }
   // Sheet edges + centre line.
   g.fillStyle = 'rgba(70,100,120,0.55)';
   g.fillRect(X(-P.SHEET_HALF) - 2, 0, 4, h);
@@ -132,6 +174,14 @@ function paintIce() {
   ring(1.22, '#eef3f4');
   ring(0.61, '#b23a36');
   ring(0.15, '#eef3f4');
+  // Paint wear: speckle back over the rings so they sit IN the ice.
+  for (let i = 0; i < 1500; i++) {
+    const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * P.HOUSE_R;
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(120,150,170,0.14)';
+    g.fillRect(X(Math.cos(a) * rr), Z(P.TEE + Math.sin(a) * rr), 2, 2);
+  }
+  g.strokeStyle = 'rgba(40,60,80,0.35)'; g.lineWidth = 2;
+  g.beginPath(); g.arc(X(0), Z(P.TEE), P.HOUSE_R * ICE.px, 0, Math.PI * 2); g.stroke();
   // Tee line, hog line, back line.
   g.fillStyle = 'rgba(60,90,115,0.8)';
   g.fillRect(X(-P.SHEET_HALF), Z(P.TEE) - 2, P.SHEET_HALF * 2 * ICE.px, 4);
@@ -150,16 +200,35 @@ function paintIce() {
 {
   const ice = new THREE.Mesh(
     new THREE.PlaneGeometry(ICE.xHalf * 2, ICE.zMax - ICE.zMin),
-    new THREE.MeshStandardMaterial({ map: paintIce(), roughness: 0.52, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({ map: paintIce(), roughness: 0.3, metalness: 0.04 }),
   );
   ice.rotation.x = -Math.PI / 2;
   ice.position.z = (ICE.zMin + ICE.zMax) / 2;
   ice.receiveShadow = true;
   scene.add(ice);
-  // Frozen loch around the sheet.
+  // Frozen loch around the sheet: wind-packed snow with sparkle.
+  const snowC = document.createElement('canvas'); snowC.width = snowC.height = 512;
+  const sg = snowC.getContext('2d');
+  sg.fillStyle = '#e9eff2'; sg.fillRect(0, 0, 512, 512);
+  const srnd = lcg(4711);
+  for (let i = 0; i < 90; i++) {
+    const x = srnd() * 512, y = srnd() * 512, r = 24 + srnd() * 90;
+    const pg = sg.createRadialGradient(x, y, 3, x, y, r);
+    pg.addColorStop(0, srnd() < 0.5 ? 'rgba(196,212,224,0.28)' : 'rgba(255,255,255,0.32)');
+    pg.addColorStop(1, 'rgba(255,255,255,0)');
+    sg.fillStyle = pg; sg.beginPath(); sg.arc(x, y, r, 0, Math.PI * 2); sg.fill();
+  }
+  for (let i = 0; i < 2600; i++) {
+    sg.fillStyle = srnd() < 0.6 ? 'rgba(255,255,255,0.75)' : 'rgba(168,188,204,0.5)';
+    sg.fillRect(srnd() * 512, srnd() * 512, 1.6, 1.6);
+  }
+  const snowTex = new THREE.CanvasTexture(snowC);
+  snowTex.colorSpace = THREE.SRGBColorSpace;
+  snowTex.wrapS = snowTex.wrapT = THREE.RepeatWrapping;
+  snowTex.repeat.set(16, 16);
   const loch = new THREE.Mesh(
     new THREE.CircleGeometry(150, 48),
-    new THREE.MeshStandardMaterial({ color: 0xe8eef0, roughness: 0.85 }),
+    new THREE.MeshStandardMaterial({ map: snowTex, roughness: 0.82 }),
   );
   loch.rotation.x = -Math.PI / 2;
   loch.position.set(0, -0.06, 18);
@@ -204,14 +273,63 @@ const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f6, roughness: 0.9
       const bank = new THREE.Mesh(new THREE.SphereGeometry(0.55 + rnd() * 0.75, 10, 8), snowMat);
       bank.scale.y = 0.42;
       bank.position.set(side * (3.45 + rnd() * 0.5), 0.02, -2 + i * 1.18 + rnd() * 0.5);
-      bank.castShadow = bank.receiveShadow = true;
+      bank.receiveShadow = true;
       scene.add(bank);
+    }
+  }
+  // Pale top rail, posts, and club bunting strung along both boards.
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x9a7a52, roughness: 0.85 });
+  const flagMats = [0x8f2723, 0x274434, 0xe8b64c, 0x2e5f9e].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, side: THREE.DoubleSide }));
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 29), railMat);
+    rail.position.set(side * 2.95, 0.46, 12.5);
+    rail.castShadow = true;
+    scene.add(rail);
+    for (let i = 0; i < 10; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), railMat);
+      post.position.set(side * 3.12, 0.47, -1 + i * 3.1);
+      scene.add(post);
+    }
+    const frnd = lcg(side > 0 ? 31 : 32);
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(-0.13, 0); flagShape.lineTo(0.13, 0); flagShape.lineTo(0, -0.3);
+    flagShape.closePath();
+    const flagGeo = new THREE.ShapeGeometry(flagShape);
+    for (let i = 0; i < 46; i++) {
+      const z = -0.6 + i * 0.62;
+      const sag = Math.sin((i % 5) / 5 * Math.PI) * 0.12;
+      const flag = new THREE.Mesh(flagGeo, flagMats[i % 4]);
+      flag.position.set(side * 3.12, 0.92 - sag, z);
+      flag.rotation.y = Math.PI / 2 + (frnd() - 0.5) * 0.35;
+      flag.rotation.z = (frnd() - 0.5) * 0.18;
+      scene.add(flag);
     }
   }
   const back = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.42, 0.18), boardMat);
   back.position.set(0, 0.21, 25.6);
   back.castShadow = back.receiveShadow = true;
   scene.add(back);
+}
+
+// Soft radial glow sprite (lanterns, floodlights, windows).
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.38)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+function glowSprite(color, scale, opacity) {
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  spr.scale.setScalar(scale);
+  return spr;
 }
 
 // Pine forest, mountains, warming hut, lanterns.
@@ -221,8 +339,8 @@ const floodlights = new THREE.Group(); // night rink only
 const floodSpots = [];
 {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 });
-  const pineMat = new THREE.MeshStandardMaterial({ color: 0x24483a, roughness: 0.95 });
-  const pineMat2 = new THREE.MeshStandardMaterial({ color: 0x2e5a44, roughness: 0.95 });
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x24483a, roughness: 0.95, flatShading: true });
+  const pineMat2 = new THREE.MeshStandardMaterial({ color: 0x2e5a44, roughness: 0.95, flatShading: true });
   const rnd = lcg(2026);
   const tree = (x, z, s) => {
     const grp = new THREE.Group();
@@ -237,9 +355,11 @@ const floodSpots = [];
       cone.position.y = (1.15 + i * 0.78) * s;
       cone.castShadow = true;
       grp.add(cone);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry((0.55 - i * 0.14) * s, 0.5 * s, 9), snowMat);
-      cap.position.y = (1.62 + i * 0.78) * s;
-      grp.add(cap);
+      if (i > 0) { // snow dusting on the upper tiers only, tucked in
+        const cap = new THREE.Mesh(new THREE.ConeGeometry((0.42 - i * 0.11) * s, 0.42 * s, 9), snowMat);
+        cap.position.y = (1.66 + i * 0.78) * s;
+        grp.add(cap);
+      }
     }
     grp.position.set(x, 0, z);
     grp.rotation.y = rnd() * Math.PI;
@@ -275,6 +395,11 @@ const floodSpots = [];
     cap.position.set(x, h - h * 0.19 - 1, z);
     cap.rotation.y = peak.rotation.y;
     scene.add(cap);
+    const shoulder = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, h * 0.55, 9),
+      new THREE.MeshStandardMaterial({ color: 0x67798c, roughness: 1, flatShading: true }));
+    shoulder.position.set(x + r * 0.55, h * 0.27 - 1, z - 4);
+    shoulder.rotation.y = rnd() * Math.PI;
+    scene.add(shoulder);
   }
 
   // Warming hut with lit windows, right of the house.
@@ -306,11 +431,62 @@ const floodSpots = [];
     hut.add(frame);
     win.position.z = -1.74;
   }
+  const muntinMat = new THREE.MeshStandardMaterial({ color: 0x2e2018, roughness: 1 });
+  for (const wx of [-1.35, 0, 1.35]) {
+    const mv = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.85, 0.03), muntinMat);
+    mv.position.set(wx, 1.45, -1.76); hut.add(mv);
+    const mh = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.05, 0.03), muntinMat);
+    mh.position.set(wx, 1.45, -1.76); hut.add(mh);
+    const sillSnow = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 0.16), snowMat);
+    sillSnow.position.set(wx, 0.96, -1.74); hut.add(sillSnow);
+  }
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.7, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0x274434, roughness: 0.85 }));
+  door.position.set(2.32, 0.92, -0.6); door.rotation.y = Math.PI / 2; hut.add(door);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xb98a2e, metalness: 0.6, roughness: 0.35 }));
+  knob.position.set(2.38, 0.92, -0.28); hut.add(knob);
+  // Woodpile + barrels against the wall; icicles under the eaves.
+  const logMat = new THREE.MeshStandardMaterial({ color: 0x7a5c3e, roughness: 1 });
+  const logEnd = new THREE.MeshStandardMaterial({ color: 0xc9a877, roughness: 1 });
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 4 - (row === 2 ? 1 : 0); i++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.85, 9),
+        [logMat, logEnd, logEnd]);
+      log.rotation.z = Math.PI / 2;
+      log.position.set(-2.85, 0.13 + row * 0.21, -0.9 + i * 0.24 + row * 0.1);
+      log.castShadow = true;
+      hut.add(log);
+    }
+  }
+  for (const bx of [-1.9, -1.35]) {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.29, 0.66, 12), logMat);
+    barrel.position.set(bx, 0.33, -2.05); barrel.castShadow = true; hut.add(barrel);
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.275, 0.018, 6, 20), muntinMat);
+    hoop.rotation.x = Math.PI / 2; hoop.position.set(bx, 0.5, -2.05); hut.add(hoop);
+    const barrelSnow = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.07, 12), snowMat);
+    barrelSnow.position.set(bx, 0.69, -2.05); hut.add(barrelSnow);
+  }
+  const iceMat = new THREE.MeshStandardMaterial({
+    color: 0xcfe4f2, roughness: 0.25, transparent: true, opacity: 0.85 });
+  const irnd = lcg(64);
+  for (let i = 0; i < 14; i++) {
+    const len = 0.18 + irnd() * 0.3;
+    const ic = new THREE.Mesh(new THREE.ConeGeometry(0.03, len, 6), iceMat);
+    ic.rotation.x = Math.PI;
+    ic.position.set(-2.1 + i * 0.32, 2.42 - len / 2, -1.78);
+    hut.add(ic);
+  }
+  const hutGlow = glowSprite(0xffb45e, 3.4, 0.32);
+  hutGlow.position.set(0, 1.5, -2.1);
+  hut.add(hutGlow);
   const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.42),
     new THREE.MeshStandardMaterial({ color: 0x6b5a52, roughness: 1 }));
   chimney.position.set(1.5, 3.9, 0.5);
   hut.add(chimney);
   hut.position.set(8.6, 0, 23.5);
+  window.__chimney = new THREE.Vector3(1.5, 4.5, 0.5)
+    .applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.5).add(hut.position);
   hut.rotation.y = -0.5;
   scene.add(hut);
 
@@ -331,6 +507,9 @@ const floodSpots = [];
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.22, 8), postMat);
     cap.position.set(x, 2.68, z);
     scene.add(cap);
+    const glow = glowSprite(0xffb45e, 1.5, 0.5);
+    glow.position.set(x, 2.45, z);
+    scene.add(glow);
     window.__lanterns.push(globe);
   }
   lanternLight = new THREE.PointLight(0xffb45e, 14, 16, 1.8);
@@ -358,6 +537,20 @@ const floodSpots = [];
       head.rotation.x = 0.5;
       floodlights.add(head);
     }
+    const fglow = glowSprite(0xdceaff, 3.2, 0.55);
+    fglow.position.set(x, 6.35, z);
+    floodlights.add(fglow);
+    const coneLen = Math.hypot(tx - x, 6.4, tz - z);
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(4.6, coneLen, 24, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xcfe0f4, transparent: true, opacity: 0.028,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      }));
+    cone.position.set((x + tx) / 2, 3.2, (z + tz) / 2);
+    cone.lookAt(tx, 0, tz);
+    cone.rotateX(-Math.PI / 2);
+    floodlights.add(cone);
     const spot = new THREE.SpotLight(0xe8f1ff, 260, 42, 0.62, 0.55, 1.6);
     spot.position.set(x, 6.4, z);
     spot.target.position.set(tx, 0, tz);
@@ -441,7 +634,7 @@ const graniteTex = (() => {
   tex.wrapS = THREE.RepeatWrapping;
   return tex;
 })();
-const graniteMat = new THREE.MeshStandardMaterial({ map: graniteTex, roughness: 0.42, metalness: 0.05 });
+const graniteMat = new THREE.MeshStandardMaterial({ map: graniteTex, bumpMap: graniteTex, bumpScale: 0.6, roughness: 0.34, metalness: 0.05 });
 const handleMats = {
   red: new THREE.MeshStandardMaterial({ color: 0xb3312f, roughness: 0.35 }),
   yellow: new THREE.MeshStandardMaterial({ color: 0xe3a81c, roughness: 0.35 }),
@@ -491,6 +684,16 @@ function makeStone(team, weightKey = 'standard') {
   grip.position.y = 0.19;
   grip.castShadow = true;
   grp.add(grip);
+  // Team inset ring on the crown + soft contact shadow grounding it.
+  const inset = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.011, 8, 28), handleMat);
+  inset.rotation.x = Math.PI / 2;
+  inset.position.y = 0.156;
+  grp.add(inset);
+  const contact = new THREE.Mesh(new THREE.CircleGeometry(0.24, 24),
+    new THREE.MeshBasicMaterial({ color: 0x1c2c38, transparent: true, opacity: 0.3, depthWrite: false }));
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.y = 0.008;
+  grp.add(contact);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), handleMat);
   knob.position.y = 0.205;
   grp.add(knob);
@@ -525,33 +728,56 @@ function syncStones(stones) {
 
 // Aim arrow: short line only — never a trajectory oracle.
 const aimArrow = new THREE.Group();
+const aimMat = new THREE.MeshBasicMaterial({
+  color: 0xd23b34, transparent: true, opacity: 0.92, depthWrite: false,
+});
 {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xb3312f, emissive: 0x7a1c1a, emissiveIntensity: 0.55, roughness: 0.4,
-  });
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 1), mat);
-  shaft.name = 'shaft';
-  const head = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.42, 4), mat);
-  head.rotation.x = Math.PI / 2;
-  head.name = 'head';
-  aimArrow.add(shaft, head);
-  aimArrow.position.y = 0.05;
+  // Flat chevrons lying on the ice — readable in perspective, and the
+  // dotted arc bends with the chosen turn. Line + turn only: the
+  // length is capped far short of the house, never an oracle.
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(-0.24, 0.12); chevShape.lineTo(0, -0.16); chevShape.lineTo(0.24, 0.12);
+  chevShape.lineTo(0.24, 0.3); chevShape.lineTo(0, 0.02); chevShape.lineTo(-0.24, 0.3);
+  chevShape.closePath();
+  for (let i = 0; i < 4; i++) {
+    const chev = new THREE.Mesh(new THREE.ShapeGeometry(chevShape), aimMat);
+    chev.rotation.x = -Math.PI / 2;
+    chev.name = 'chev' + i;
+    aimArrow.add(chev);
+  }
+  const dotGeo = new THREE.CircleGeometry(0.07, 12);
+  for (let i = 0; i < 5; i++) {
+    const dot = new THREE.Mesh(dotGeo, aimMat);
+    dot.rotation.x = -Math.PI / 2;
+    dot.name = 'dot' + i;
+    aimArrow.add(dot);
+  }
+  aimArrow.position.y = 0.03;
   scene.add(aimArrow);
 }
 function updateAimArrow(shot, visible) {
   aimArrow.visible = visible;
   if (!visible) return;
-  const len = 1.1 + shot.power * 0.045;
-  const shaft = aimArrow.getObjectByName('shaft');
-  const head = aimArrow.getObjectByName('head');
-  shaft.scale.z = len;
-  shaft.position.z = len / 2 + 0.25;
-  head.position.z = len + 0.45;
+  const len = 1.15 + shot.power * 0.04;
+  for (let i = 0; i < 4; i++) {
+    const chev = aimArrow.getObjectByName('chev' + i);
+    const t = (i + 1) / 4;
+    chev.position.set(shot.spin * 0.26 * t * t, 0, 0.42 + len * t);
+    chev.rotation.z = shot.spin * 0.3 * t;
+    const sc = 0.8 + t * 0.55;
+    chev.scale.set(sc, sc, 1);
+  }
+  for (let i = 0; i < 5; i++) {
+    const dot = aimArrow.getObjectByName('dot' + i);
+    const t = 1 + (i + 1) * 0.14;
+    dot.position.set(shot.spin * 0.26 * t * t, 0, 0.42 + len * t);
+    dot.scale.setScalar(1 - i * 0.14);
+  }
   aimArrow.rotation.y = P.shotAngle(shot.aim);
-  aimArrow.position.set(0, 0.05, 0);
+  aimArrow.position.set(0, 0.03, 0);
 }
 
-// Frost patches: pale rough white that bites. Painted discs with a
+// Frost patches: rough blue-white that bites. Painted discs with a
 // crystalline speckle and a ragged rim, rebuilt per end from the
 // level data — what you see is exactly the friction zone in the sim.
 const frostGroup = new THREE.Group();
@@ -561,9 +787,9 @@ const frostTex = (() => {
   const g = c.getContext('2d');
   const rnd = lcg(808);
   const grad = g.createRadialGradient(128, 128, 30, 128, 128, 128);
-  grad.addColorStop(0, 'rgba(104,146,184,0.96)');
-  grad.addColorStop(0.7, 'rgba(118,158,194,0.93)');
-  grad.addColorStop(0.9, 'rgba(140,178,208,0.65)');
+  grad.addColorStop(0, 'rgba(66,112,158,0.97)');
+  grad.addColorStop(0.7, 'rgba(84,130,174,0.95)');
+  grad.addColorStop(0.9, 'rgba(120,164,200,0.7)');
   grad.addColorStop(1, 'rgba(140,178,208,0)');
   g.fillStyle = grad;
   g.beginPath(); g.arc(128, 128, 128, 0, Math.PI * 2); g.fill();
@@ -578,17 +804,18 @@ const frostTex = (() => {
     g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
     g.stroke();
   }
-  g.strokeStyle = 'rgba(52,86,120,0.8)';
-  g.lineWidth = 5;
+  g.strokeStyle = 'rgba(30,62,96,0.95)';
+  g.lineWidth = 7;
   g.setLineDash([14, 9]);
   g.beginPath(); g.arc(128, 128, 116, 0, Math.PI * 2); g.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 })();
-const frostMat = new THREE.MeshStandardMaterial({
-  map: frostTex, transparent: true, roughness: 0.95, depthWrite: false,
-  emissive: 0x1c3044, emissiveIntensity: 0.55,
+// Unlit on purpose: frost is a painted rule zone and must read at
+// dawn and under floodlight glare alike.
+const frostMat = new THREE.MeshBasicMaterial({
+  map: frostTex, transparent: true, depthWrite: false,
   polygonOffset: true, polygonOffsetFactor: -2,
 });
 let frostCount = 0;
@@ -603,7 +830,7 @@ function syncFrost(level) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(f.r, 36), frostMat);
     disc.rotation.x = -Math.PI / 2;
     disc.rotation.z = (f.x * 7 + f.z * 3) % Math.PI;
-    disc.position.set(f.x, 0.012, f.z);
+    disc.position.set(f.x, 0.02, f.z);
     disc.receiveShadow = true;
     frostGroup.add(disc);
   }
@@ -691,6 +918,144 @@ function stepParticles(dt) {
     pPos[k * 3 + 2] += pVel[k * 3 + 2] * dt;
   }
   pGeo.attributes.position.needsUpdate = true;
+}
+
+// Impact/settle rings: pooled flat rings that expand and fade.
+const rings = [];
+for (let i = 0; i < 10; i++) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.035;
+  ring.visible = false;
+  scene.add(ring);
+  rings.push({ mesh: ring, t: 1, dur: 0.5, max: 1 });
+}
+let ringCursor = 0;
+function pulseRing(x, z, color, max = 0.9, dur = 0.55) {
+  const r = rings[ringCursor]; ringCursor = (ringCursor + 1) % rings.length;
+  r.mesh.position.set(x, 0.035, z);
+  r.mesh.material.color.setHex(color);
+  r.t = 0; r.dur = dur; r.max = max;
+  r.mesh.visible = true;
+}
+function stepRings(dt) {
+  for (const r of rings) {
+    if (r.t >= r.dur) { r.mesh.visible = false; continue; }
+    r.t += dt;
+    const k = Math.min(1, r.t / r.dur);
+    const ease = 1 - (1 - k) * (1 - k);
+    r.mesh.scale.setScalar(0.18 + ease * r.max);
+    r.mesh.material.opacity = (1 - k) * 0.75;
+  }
+}
+
+// Fading trail behind the running stone: aftermath only, drawn from
+// where the stone has actually been — it can never preview the line.
+const TRAIL = 90;
+const trailPos = new Float32Array(TRAIL * 3);
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
+  color: 0xeaf4fa, size: 0.09, transparent: true, opacity: 0.55, depthWrite: false,
+}));
+trail.frustumCulled = false;
+trail.visible = false;
+scene.add(trail);
+let trailHead = 0;
+function trailPush(x, z) {
+  trailPos[trailHead * 3] = x;
+  trailPos[trailHead * 3 + 1] = 0.03;
+  trailPos[trailHead * 3 + 2] = z;
+  trailHead = (trailHead + 1) % TRAIL;
+  trailGeo.attributes.position.needsUpdate = true;
+}
+function trailClear() {
+  for (let i = 0; i < TRAIL; i++) trailPos[i * 3 + 1] = -5;
+  trailHead = 0;
+  trailGeo.attributes.position.needsUpdate = true;
+}
+trailClear();
+
+// Counting-stone rings: gold under every red stone that counts,
+// slate under the best yellow — the score reads off the ice itself.
+const countRings = new THREE.Group();
+scene.add(countRings);
+function syncCountRings(stones) {
+  while (countRings.children.length) {
+    const child = countRings.children.pop();
+    countRings.remove(child);
+  }
+  const inHouse = stones.filter((st) => !st.out
+    && Math.hypot(st.x, st.z - P.TEE) <= P.HOUSE_R + P.STONE_R);
+  const yellows = inHouse.filter((st) => st.team === 'yellow')
+    .sort((a, b) => Math.hypot(a.x, a.z - P.TEE) - Math.hypot(b.x, b.z - P.TEE));
+  const reds = inHouse.filter((st) => st.team === 'red')
+    .sort((a, b) => Math.hypot(a.x, a.z - P.TEE) - Math.hypot(b.x, b.z - P.TEE));
+  const bestY = yellows.length ? Math.hypot(yellows[0].x, yellows[0].z - P.TEE) : Infinity;
+  const bestR = reds.length ? Math.hypot(reds[0].x, reds[0].z - P.TEE) : Infinity;
+  const add = (st, color) => {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.32, 36),
+      new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide,
+      }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(st.x, 0.028, st.z);
+    countRings.add(ring);
+  };
+  if (bestR < bestY) for (const st of reds) {
+    if (Math.hypot(st.x, st.z - P.TEE) < bestY) add(st, 0xe8b64c);
+  } else if (yellows.length) add(yellows[0], 0x8fa6ae);
+}
+
+// Gentle snowfall over the loch (still air, dawn light).
+const SNOW = 700;
+const snowPos = new Float32Array(SNOW * 3);
+const snowRnd = lcg(20261220);
+for (let i = 0; i < SNOW; i++) {
+  snowPos[i * 3] = (snowRnd() - 0.5) * 46;
+  snowPos[i * 3 + 1] = snowRnd() * 16;
+  snowPos[i * 3 + 2] = -8 + snowRnd() * 46;
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowfall = new THREE.Points(snowGeo, new THREE.PointsMaterial({
+  color: 0xffffff, size: 0.07, transparent: true, opacity: 0.65, depthWrite: false,
+}));
+snowfall.frustumCulled = false;
+scene.add(snowfall);
+function stepSnow(dt) {
+  for (let i = 0; i < SNOW; i++) {
+    snowPos[i * 3 + 1] -= dt * (0.55 + (i % 7) * 0.09);
+    snowPos[i * 3] += Math.sin(elapsed * 0.9 + i) * dt * 0.35;
+    if (snowPos[i * 3 + 1] < 0) snowPos[i * 3 + 1] = 15 + (i % 5);
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+}
+
+// Chimney smoke: soft sprites rising and drifting off the hut.
+const smokePuffs = [];
+for (let i = 0; i < 14; i++) {
+  const puff = glowSprite(0xd8dee2, 1, 0.16);
+  puff.material.blending = THREE.NormalBlending;
+  scene.add(puff);
+  smokePuffs.push(puff);
+}
+function stepSmoke() {
+  const base = window.__chimney;
+  if (!base) return;
+  smokePuffs.forEach((puff, i) => {
+    const k = ((elapsed * 0.14) + i / smokePuffs.length) % 1;
+    puff.position.set(
+      base.x + k * 2.6 + Math.sin(elapsed * 0.7 + i * 2.1) * 0.22,
+      base.y + k * 3.4,
+      base.z + k * 0.9);
+    puff.scale.setScalar(0.55 + k * 2.1);
+    puff.material.opacity = 0.17 * Math.sin(k * Math.PI);
+  });
 }
 
 // ---------- Audio (WebAudio, all synthesized) ----------
@@ -815,7 +1180,9 @@ function refreshHUD() {
   const deg = (end.shot.aim * P.AIM_STEP_DEG).toFixed(1);
   $('aim-read').textContent = `${end.shot.aim > 0 ? '+' : ''}${deg}°`;
   $('power-read').textContent = `${end.shot.power} · ${weightName(end.shot.power)}`;
-  $('curl-toggle').textContent = end.shot.spin > 0 ? '↻ In-turn' : '↺ Out-turn';
+  $('curl-toggle').innerHTML = end.shot.spin > 0
+    ? '<svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 3v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg> In-turn'
+    : '<svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2-4.9M5 3v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg> Out-turn';
   $('release').disabled = end.phase !== 'aim';
   const staminaPips = $('plaque-stamina-pips');
   staminaPips.innerHTML = '';
@@ -831,7 +1198,7 @@ function refreshHUD() {
   $('sweep').disabled = !(screen === 'playing' && end.phase === 'sliding' && end.stamina > 0);
   $('chip-sweep').textContent = `Brooms ×${end.stamina} — S while sliding`;
   $('chip-frost').textContent = frostCount
-    ? `Frost ×${frostCount} — white patches bite`
+    ? `Frost ×${frostCount} — blue-white patches bite`
     : 'No frost on this sheet';
   $('chip-weight').textContent = `${P.STONE_WEIGHTS[end.weight].label} — ${P.STONE_WEIGHTS[end.weight].note}`;
   updateAimArrow(end.shot, screen === 'playing' && end.phase === 'aim' && !overlay);
@@ -857,6 +1224,18 @@ function houseIcon() {
     <circle cx="23" cy="23" r="6.8" fill="#b23a36"/><circle cx="23" cy="23" r="1.8" fill="#eef3f4"/></svg>`;
 }
 function buildEndCards() {
+  const nextIdx = P.LEVELS.findIndex((_, i) => i + 1 <= save.unlocked && !save.ranks[i]);
+  const cont = $('btn-continue');
+  if (nextIdx >= 0) {
+    cont.textContent = (save.unlocked > 1 || save.ranks[0] ? 'Continue — ' : 'Play — ')
+      + `End ${ROMAN[nextIdx]} · ${P.LEVELS[nextIdx].name}`;
+    cont.classList.remove('hidden');
+    cont.onclick = () => { ensureAudio(); sfx.tick(); startEnd(nextIdx); };
+  } else {
+    cont.textContent = 'Play again — End I · First Ice';
+    cont.classList.remove('hidden');
+    cont.onclick = () => { ensureAudio(); sfx.tick(); startEnd(0); };
+  }
   const wrap = $('end-cards');
   wrap.innerHTML = '';
   let lastDistrict = null;
@@ -890,8 +1269,11 @@ function startEnd(i) {
   anim = null;
   broom.visible = false;
   sheen.visible = false;
-  camPos.set(0, 5.4, -7.0);
-  camLook.set(0, 0.1, 9.0);
+  trail.visible = false;
+  trailClear();
+  syncCountRings(end.stones);
+  camPos.set(0, 7.3, -9.4);
+  camLook.set(0, 0.1, 6.4);
   syncStones([...end.stones, { id: 'r0', team: 'red', x: 0, z: 0, out: false, weight: end.weight }]);
   showOverlay(null);
   showScreen('playing');
@@ -942,6 +1324,10 @@ function release() {
     sweepTimes: [], sweepingUntil: -Infinity,
   };
   sfx.release();
+  spray(0, 0, 16, 1.1);
+  pulseRing(0, 0, 0xf2d492, 0.85, 0.5);
+  trailClear();
+  trail.visible = true;
   refreshHUD();
 }
 // Sweeping binds live: a tap spends stamina and re-simulates the
@@ -977,6 +1363,9 @@ function finishSlide() {
   end.stones = result.stones;
   end.thrown += 1;
   syncStones(end.stones);
+  syncCountRings(end.stones);
+  const settled = result.stones[result.stones.length - 1];
+  if (settled && !settled.out) pulseRing(settled.x, settled.z, 0xe8b64c, 0.7, 0.7);
   if (end.thrown >= P.STONES_PER_END) {
     end.phase = 'done';
     completeEnd(result.score);
@@ -1001,6 +1390,13 @@ function completeEnd(score) {
   const rank = P.rankFor(score.red, level.target, end.stones);
   if (won) {
     sfx.chime();
+    // Ceremony: gold sparkles over the house, counting rings already lit.
+    for (let i = 0; i < 5; i++) {
+      setTimeout(() => {
+        spray((i - 2) * 0.55, P.TEE + (i % 2 ? 0.5 : -0.4), 22, 1.5);
+        pulseRing((i - 2) * 0.55, P.TEE, 0xe8b64c, 1.1, 0.8);
+      }, i * 160);
+    }
     const order = { B: 1, A: 2, S: 3 };
     if (!save.ranks[end.levelIndex] || order[rank] > order[save.ranks[end.levelIndex]]) {
       save.ranks[end.levelIndex] = rank;
@@ -1114,11 +1510,11 @@ function updateCamera(dt) {
     desiredPos.set(shooter.x * 0.55, 3.1, Math.max(-4.6, shooter.z - 6.4));
     desiredLook.set(shooter.x * 0.8, 0.25, shooter.z + 5.5);
   } else if (end.phase === 'done' || screen === 'complete') {
-    desiredPos.set(4.6, 5.2, P.TEE - 8.6);
-    desiredLook.set(0, 0.2, P.TEE);
+    desiredPos.set(5.4, 5.6, P.TEE - 9.4);
+    desiredLook.set(-0.9, 0.2, P.TEE);
   } else {
-    desiredPos.set(0, 5.4, -7.0);
-    desiredLook.set(end.shot.aim * 0.12, 0.1, 9.0);
+    desiredPos.set(0, 7.3, -9.4);
+    desiredLook.set(end.shot.aim * 0.12, 0.1, 6.4);
   }
   const k = 1 - Math.exp(-dt * (anim ? 3.2 : 2.0));
   camPos.lerp(desiredPos, k);
@@ -1153,6 +1549,7 @@ function loop(now) {
       const speed = Math.hypot(shooter.x - prevShooter.x, shooter.z - prevShooter.z) / (3 * P.DT);
       setSlideSound(shooter.out ? 0 : speed);
       if (speed > 1.6 && !shooter.out) spray(shooter.x, shooter.z, 2, speed / 5);
+      if (!shooter.out) trailPush(shooter.x, shooter.z);
       const sweeping = anim.t < anim.sweepingUntil && !shooter.out;
       broom.visible = sweeping;
       sheen.visible = sweeping;
@@ -1172,7 +1569,8 @@ function loop(now) {
         const ev = result.events[anim.fired++];
         if (ev.type === 'clack') {
           sfx.clack(ev.force);
-          spray(ev.x, ev.z, Math.round(10 + ev.force * 16), 1.3);
+          spray(ev.x, ev.z, Math.round(14 + ev.force * 20), 1.4);
+          pulseRing(ev.x, ev.z, 0xffffff, 0.55 + ev.force * 0.35, 0.45);
           trauma = Math.min(0.65, trauma + ev.force * 0.16);
         } else if (ev.type === 'out') {
           toast('Through the back — that stone is gone.');
@@ -1183,6 +1581,10 @@ function loop(now) {
       if (anim.t >= result.duration + 0.25) finishSlide();
     }
     stepParticles(dt);
+    stepRings(dt);
+    stepSnow(dt);
+    stepSmoke();
+    aimMat.opacity = 0.78 + Math.sin(elapsed * 4.2) * 0.18;
     // Lantern flicker (suppressed under reduce-flashing).
     if (!settings.flash) {
       const flicker = 1.85 + Math.sin(elapsed * 9.3) * 0.12 + Math.sin(elapsed * 23.7) * 0.06;
@@ -1216,6 +1618,7 @@ window.__curling = {
     thrown: end.thrown,
     shot: { ...end.shot },
     weight: end.weight,
+    drawCalls: renderer.info.render.calls,
     stamina: end.stamina,
     frost: frostCount,
     sweeping: !!(anim && anim.t < anim.sweepingUntil),

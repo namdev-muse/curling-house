@@ -14,6 +14,7 @@ the shot stone, and count two.
 ![Last Stone under the floodlights](docs/screenshots/end12-1280x720.png)
 ![The Frost Field — frost band before the house](docs/screenshots/end11-1280x720.png)
 ![Sweeping a stone through the frost](docs/screenshots/sweeping-1280x720.png)
+![End taken — counting stones ringed in gold](docs/screenshots/complete-1280x720.png)
 
 ## How it plays
 
@@ -34,7 +35,7 @@ the shot stone, and count two.
   of it and it runs farther and straighter. Six sweeps of stamina an
   end; refused sweeps (settled stone, spent sweepers) are named and
   free.
-- **Frost** is the pale rough white on the sheet — stones die in it.
+- **Frost** is the rough blue-white on the sheet — stones die in it.
   Curl around it, throw through it firm, or sweep across it.
 - **Stone weight (W)** before each release: the light stone (pale
   handle) floats, curls late and dies in the house; the heavy stone
@@ -43,7 +44,7 @@ the shot stone, and count two.
   mirror every key. Settings cover screen shake, reduce-flashing,
   sound and volume.
 
-## Ends (v0.4.0) — twelve ends, three rinks, depth systems live
+## Ends (v0.5.0) — twelve ends, three rinks, depth systems live
 
 **The Dawn Loch** (I–IV)
 
