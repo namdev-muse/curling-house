@@ -1,4 +1,4 @@
-// The Curling House v0.5.0 — smoke tests for the pure sim.
+// The Curling House v1.0.0 — smoke tests for the pure sim.
 import * as P from '../physics.js';
 
 let passed = 0, failed = 0;
@@ -8,7 +8,7 @@ const check = (name, cond, extra) => {
 };
 const near = (a, b, eps = 0.05) => Math.abs(a - b) <= eps;
 
-check('version 0.5.0', P.VERSION === '0.5.0');
+check('version 1.0.0', P.VERSION === '1.0.0');
 check('twelve ends (M4)', P.LEVELS.length === 12);
 check('end names', P.LEVELS.map((l) => l.name).join('|') === 'First Ice|The Guard|The Button|Corner Guards|Frozen Fast|The Double|The Split|The Crowd|Lantern Light|The Wick|The Frost Field|Last Stone');
 check('targets sawtooth to count-three climaxes',

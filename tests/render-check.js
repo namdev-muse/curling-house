@@ -1,4 +1,4 @@
-// The Curling House v0.5.0 — headless render check: menu over the live
+// The Curling House v1.0.0 — headless render check: menu over the live
 // loch, a real thrown stone via keyboard, a full end via the solver
 // line, settings/accessibility toggles, M5 presentation assertions
 // (Continue action, SVG icons, docked result card, motion sequence,
@@ -17,7 +17,7 @@ async function waitPhase(page, phase, timeout = 30000) {
 const { page, errors, goto, shot, close } = await launchGame({ width: 1280, height: 720 });
 try {
   await goto();
-  check('hook version 0.5.0', await page.evaluate(() => window.__curling.version) === '0.5.0');
+  check('hook version 1.0.0', await page.evaluate(() => window.__curling.version) === '1.0.0');
   check('menu over live scene', await page.evaluate(() =>
     window.__curling.state().screen === 'menu'
     && !document.getElementById('menu').classList.contains('hidden')));
