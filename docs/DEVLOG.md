@@ -47,3 +47,24 @@ teaching ends.
 - Menu panel compacted so six parchment end cards fit a 720p
   viewport without scrolling; V–VI cards carry the Pine Hollow
   district label ahead of the M3 relighting.
+
+## v0.3.0 — Twelve ends, three rinks (2026-12-20)
+
+M3: the sheet is complete — twelve ends across three rinks, each
+relit in the world, not just relabelled on the card.
+
+- **Pine Hollow** (V–VIII): colder sky and fog, a second closer
+  wall of pines, warmer lantern pools. The Split (own the empty
+  middle) and The Crowd (count three among four yellows) join
+  Frozen Fast and The Double.
+- **Night Floodlit** (IX–XII): star-dark sky, moon-blue key light,
+  three floodlight masts throwing cold pools on the sheet, lantern
+  globes up. Lantern Light rests, The Wick and The Port test new
+  angles, Last Stone closes at count three.
+- Menu cards group under rink headers (dawn gold / pine green /
+  night blue) in a two-column parchment grid that fits 720p; the
+  HUD plaque names the rink; the hint line sits on a slate pill so
+  it reads over bright ice.
+- All twelve targets solver-certified with replayable lines;
+  no-input / straight / max-weight bots fail every end; seeded
+  random stays under the 8% gate.
