@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Curling House — stones on the dawn loch</title>
+<meta name="description" content="A 3D curling stone puzzle on a frozen loch at dawn. Aim, weight and curl: draw around guards, take out the shot stone, and count two.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=0.1.0">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="plaque">
+    <div id="plaque-end">End I · First Ice</div>
+    <div id="plaque-sub">Count <b id="plaque-target">2</b> to take the end</div>
+    <div id="plaque-stones" aria-label="stones remaining"></div>
+    <div id="plaque-score">Red <b id="score-red">0</b> — <b id="score-yellow">0</b> Yellow</div>
+  </div>
+  <div id="sealed" aria-label="sealed systems">
+    <span class="sealed-chip" title="Sealed — the brooms come out in later ends">? Sweeping</span>
+    <span class="sealed-chip" title="Sealed — frost patches bite in later ends">? Frost</span>
+    <span class="sealed-chip" title="Sealed — choose your stone weight in later ends">? Stone weight</span>
+  </div>
+  <div id="hint"></div>
+  <div id="toast" class="hidden" role="status"></div>
+
+  <div id="controls">
+    <div class="ctl-group">
+      <span class="ctl-label">Aim</span>
+      <button id="aim-left" class="ctl-btn" aria-label="aim left">◀</button>
+      <span id="aim-read" class="ctl-read">0.0°</span>
+      <button id="aim-right" class="ctl-btn" aria-label="aim right">▶</button>
+    </div>
+    <div class="ctl-group">
+      <span class="ctl-label">Weight</span>
+      <button id="power-down" class="ctl-btn" aria-label="less weight">−</button>
+      <span id="power-read" class="ctl-read">12 · Guard</span>
+      <button id="power-up" class="ctl-btn" aria-label="more weight">+</button>
+    </div>
+    <div class="ctl-group">
+      <span class="ctl-label">Curl</span>
+      <button id="curl-toggle" class="ctl-btn wide">↻ In-turn</button>
+    </div>
+    <button id="release">Release&nbsp;␣</button>
+    <div class="ctl-group small">
+      <button id="btn-restart" class="ctl-btn" title="Restart end (R)">⟲</button>
+      <button id="btn-pause" class="ctl-btn" title="Pause (P)">❚❚</button>
+      <button id="btn-menu" class="ctl-btn" title="Menu">☰</button>
+    </div>
+  </div>
+</div>
+
+<!-- Menu -->
+<div id="menu" class="overlay">
+  <div id="menu-panel">
+    <div id="menu-kicker">The Dawn Loch · est. first frost</div>
+    <h1 id="menu-title">The Curling<br>House</h1>
+    <p id="menu-sub">Three red stones an end. Aim, weight and curl —
+      draw around the guard, shift the shot stone, and count two.</p>
+    <div id="end-cards"></div>
+    <div id="menu-actions">
+      <button id="btn-how" class="menu-btn">How to throw</button>
+      <button id="btn-settings" class="menu-btn">Settings</button>
+    </div>
+    <div id="menu-keys">←/→ aim · ↑/↓ weight · C curl · Space release · R restart · P pause · M mute</div>
+  </div>
+</div>
+
+<!-- How to -->
+<div id="how" class="overlay hidden">
+  <div class="card">
+    <h2>How to throw</h2>
+    <p><b>One verb: release the stone.</b> Set the line with ←/→, the
+      weight with ↑/↓, and the turn with C — in-turn curls right,
+      out-turn curls left, and the curl bites hardest as the stone slows.</p>
+    <p>The short arrow shows your line, never where the stone will stop.
+      Only the team with the closest stone scores: one point for every
+      stone in the house nearer the button than the best yellow.</p>
+    <p>Guards sit in front of the house to block the road — curl around
+      them, or throw takeout weight and shift them. A stone that stops
+      short of the red hog line is taken off; one through the back is gone.</p>
+    <p class="sealed-note">Brooms, frost patches and stone weights are
+      sealed for now — they bind in later ends.</p>
+    <button id="how-close" class="menu-btn primary">Back to the ice</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="overlay hidden">
+  <div class="card">
+    <h2>Settings</h2>
+    <label class="set-row">Screen shake
+      <input id="set-shake" type="range" min="0" max="100" value="60">
+      <span id="set-shake-val">60%</span></label>
+    <label class="set-row">Reduce flashing
+      <input id="set-flash" type="checkbox"></label>
+    <label class="set-row">Sound
+      <input id="set-sound" type="checkbox" checked></label>
+    <label class="set-row">Volume
+      <input id="set-volume" type="range" min="0" max="100" value="70">
+      <span id="set-volume-val">70%</span></label>
+    <button id="settings-close" class="menu-btn primary">Done</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <h2>Paused</h2>
+    <p>The loch holds its breath.</p>
+    <button id="pause-resume" class="menu-btn primary">Resume</button>
+    <button id="pause-restart" class="menu-btn">Restart end</button>
+    <button id="pause-menu" class="menu-btn">Back to menu</button>
+  </div>
+</div>
+
+<!-- End complete -->
+<div id="complete" class="overlay hidden">
+  <div class="card" id="complete-card">
+    <div id="complete-stamp" class="hidden">S</div>
+    <h2 id="complete-title">End taken</h2>
+    <p id="complete-text"></p>
+    <button id="complete-next" class="menu-btn primary">Next end</button>
+    <button id="complete-replay" class="menu-btn">Throw it again</button>
+    <button id="complete-menu" class="menu-btn">Menu</button>
+  </div>
+</div>
+
+<div id="fatal" class="overlay hidden">
+  <div class="card">
+    <h2>The ice would not set</h2>
+    <p>WebGL could not start. Try a desktop browser with hardware acceleration enabled.</p>
+  </div>
+</div>
+
+<script type="module" src="game.js?v=0.1.0"></script>
+</body>
+</html>

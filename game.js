@@ -1,0 +1,881 @@
+// The Curling House v0.1.0 — 3D curling stone puzzle (Three.js 0.160.0).
+// Frozen loch at dawn: granite stones, red/yellow handles, tartan and
+// slate. The sim is pure in physics.js; this file renders it, animates
+// precomputed trajectories and owns input, audio and screens.
+import * as THREE from 'three';
+import * as P from './physics.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const SAVE_KEY = 'curling-house-save-v1';
+const SET_KEY = 'curling-house-settings-v1';
+
+let save = { unlocked: 1, ranks: {}, best: {} };
+try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { /* fresh */ }
+if (params.get('unlock') === '1') save.unlocked = P.LEVELS.length;
+let settings = { shake: 60, flash: false, sound: true, volume: 70 };
+try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SET_KEY) || '{}') }; } catch { /* fresh */ }
+const persistSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private mode */ } };
+const persistSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch { /* private mode */ } };
+
+// Deterministic visual scatter (trees, snow) — never gameplay.
+function lcg(seed) { return () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }; }
+
+// ---------- Renderer / scene ----------
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true });
+} catch {
+  $('fatal').classList.remove('hidden');
+  throw new Error('WebGL unavailable');
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xdcc0ac, 70, 200);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+
+const hemi = new THREE.HemisphereLight(0xbfd4e8, 0x8a7a68, 0.85);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffc98f, 2.5);
+sun.position.set(-26, 15, 46);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -22; sun.shadow.camera.right = 22;
+sun.shadow.camera.top = 34; sun.shadow.camera.bottom = -12;
+sun.shadow.camera.far = 130;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+sun.target.position.set(0, 0, 13);
+scene.add(sun, sun.target);
+const rim = new THREE.DirectionalLight(0x9fc0e0, 0.55);
+rim.position.set(18, 10, -14);
+scene.add(rim);
+
+// Dawn sky dome with a low sun glow.
+{
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#2b4560'); grad.addColorStop(0.42, '#8ba0b4');
+  grad.addColorStop(0.68, '#e3b48e'); grad.addColorStop(0.82, '#f7cf9d');
+  grad.addColorStop(1, '#f3d9b8');
+  g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+  const sunGlow = g.createRadialGradient(300, 400, 8, 300, 400, 190);
+  sunGlow.addColorStop(0, 'rgba(255,240,205,0.95)');
+  sunGlow.addColorStop(0.25, 'rgba(255,205,140,0.55)');
+  sunGlow.addColorStop(1, 'rgba(255,205,140,0)');
+  g.fillStyle = sunGlow; g.fillRect(0, 0, 1024, 512);
+  const rnd = lcg(77);
+  g.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 160; i++) {
+    const y = rnd() * 190;
+    g.globalAlpha = 0.25 + rnd() * 0.6 * (1 - y / 200);
+    g.fillRect(rnd() * 1024, y, 1.6, 1.6);
+  }
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(190, 32, 18),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }),
+  );
+  sky.rotation.y = 0.85;
+  scene.add(sky);
+}
+
+// ---------- Ice sheet (painted canvas texture) ----------
+const ICE = { xHalf: 3.76, zMin: -3, zMax: 29, px: 68 };
+function paintIce() {
+  const w = Math.round(ICE.xHalf * 2 * ICE.px);
+  const h = Math.round((ICE.zMax - ICE.zMin) * ICE.px);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const X = (x) => (x + ICE.xHalf) * ICE.px;
+  const Z = (z) => (z - ICE.zMin) * ICE.px;
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#c9dde9'); grad.addColorStop(0.55, '#bcd4e4'); grad.addColorStop(1, '#d3e4ec');
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  const rnd = lcg(1234);
+  // Pebbled ice speckle + skate streaks along the sheet.
+  for (let i = 0; i < 5200; i++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.20)' : 'rgba(150,180,198,0.16)';
+    g.fillRect(rnd() * w, rnd() * h, 2, 2);
+  }
+  for (let i = 0; i < 90; i++) {
+    g.strokeStyle = `rgba(255,255,255,${0.05 + rnd() * 0.10})`;
+    g.lineWidth = 1 + rnd() * 2;
+    const x = rnd() * w, z = rnd() * h, len = 60 + rnd() * 260;
+    g.beginPath(); g.moveTo(x, z); g.lineTo(x + (rnd() - 0.5) * 14, z + len); g.stroke();
+  }
+  // Sheet edges + centre line.
+  g.fillStyle = 'rgba(70,100,120,0.55)';
+  g.fillRect(X(-P.SHEET_HALF) - 2, 0, 4, h);
+  g.fillRect(X(P.SHEET_HALF) - 2, 0, 4, h);
+  g.fillStyle = 'rgba(90,120,140,0.35)';
+  g.fillRect(X(0) - 1.5, 0, 3, h);
+  // House rings: blue 12ft, white 8ft, red 4ft, button.
+  const ring = (r, fill) => {
+    g.fillStyle = fill;
+    g.beginPath(); g.arc(X(0), Z(P.TEE), r * ICE.px, 0, Math.PI * 2); g.fill();
+  };
+  ring(P.HOUSE_R, '#2e5f9e');
+  ring(1.22, '#eef3f4');
+  ring(0.61, '#b23a36');
+  ring(0.15, '#eef3f4');
+  // Tee line, hog line, back line.
+  g.fillStyle = 'rgba(60,90,115,0.8)';
+  g.fillRect(X(-P.SHEET_HALF), Z(P.TEE) - 2, P.SHEET_HALF * 2 * ICE.px, 4);
+  g.fillStyle = '#b23a36';
+  g.fillRect(X(-P.SHEET_HALF), Z(P.HOG_Z) - 3, P.SHEET_HALF * 2 * ICE.px, 6);
+  g.fillRect(X(-P.SHEET_HALF), Z(P.BACK_Z) - 3, P.SHEET_HALF * 2 * ICE.px, 6);
+  // Hack marks.
+  g.fillStyle = '#3c4c58';
+  g.fillRect(X(-0.22), Z(0) - 4, 0.16 * ICE.px, 8);
+  g.fillRect(X(0.06), Z(0) - 4, 0.16 * ICE.px, 8);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+{
+  const ice = new THREE.Mesh(
+    new THREE.PlaneGeometry(ICE.xHalf * 2, ICE.zMax - ICE.zMin),
+    new THREE.MeshStandardMaterial({ map: paintIce(), roughness: 0.52, metalness: 0.02 }),
+  );
+  ice.rotation.x = -Math.PI / 2;
+  ice.position.z = (ICE.zMin + ICE.zMax) / 2;
+  ice.receiveShadow = true;
+  scene.add(ice);
+  // Frozen loch around the sheet.
+  const loch = new THREE.Mesh(
+    new THREE.CircleGeometry(150, 48),
+    new THREE.MeshStandardMaterial({ color: 0xe8eef0, roughness: 0.85 }),
+  );
+  loch.rotation.x = -Math.PI / 2;
+  loch.position.set(0, -0.06, 18);
+  loch.receiveShadow = true;
+  scene.add(loch);
+}
+
+// Wood texture for boards + hut.
+function woodTexture(base, dark) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  const rnd = lcg(55);
+  for (let y = 0; y < 256; y += 32) {
+    g.fillStyle = dark; g.fillRect(0, y, 256, 3);
+    for (let i = 0; i < 26; i++) {
+      g.strokeStyle = `rgba(40,26,16,${0.08 + rnd() * 0.16})`;
+      g.lineWidth = 1;
+      const yy = y + 4 + rnd() * 26;
+      g.beginPath(); g.moveTo(0, yy);
+      g.bezierCurveTo(80, yy + (rnd() - 0.5) * 5, 170, yy + (rnd() - 0.5) * 5, 256, yy);
+      g.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+const boardMat = new THREE.MeshStandardMaterial({ map: woodTexture('#6e5138', '#4c3624'), roughness: 0.9 });
+boardMat.map.repeat.set(10, 1);
+const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f6, roughness: 0.95 });
+{
+  // Side boards + snow banks.
+  for (const side of [-1, 1]) {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 29), boardMat);
+    board.position.set(side * 2.95, 0.21, 12.5);
+    board.castShadow = board.receiveShadow = true;
+    scene.add(board);
+    const rnd = lcg(side > 0 ? 9 : 10);
+    for (let i = 0; i < 26; i++) {
+      const bank = new THREE.Mesh(new THREE.SphereGeometry(0.55 + rnd() * 0.75, 10, 8), snowMat);
+      bank.scale.y = 0.42;
+      bank.position.set(side * (3.45 + rnd() * 0.5), 0.02, -2 + i * 1.18 + rnd() * 0.5);
+      bank.castShadow = bank.receiveShadow = true;
+      scene.add(bank);
+    }
+  }
+  const back = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.42, 0.18), boardMat);
+  back.position.set(0, 0.21, 25.6);
+  back.castShadow = back.receiveShadow = true;
+  scene.add(back);
+}
+
+// Pine forest, mountains, warming hut, lanterns.
+{
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 });
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x24483a, roughness: 0.95 });
+  const pineMat2 = new THREE.MeshStandardMaterial({ color: 0x2e5a44, roughness: 0.95 });
+  const rnd = lcg(2026);
+  const tree = (x, z, s) => {
+    const grp = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * s, 0.13 * s, 0.9 * s, 7), trunkMat);
+    trunk.position.y = 0.45 * s;
+    grp.add(trunk);
+    for (let i = 0; i < 3; i++) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry((1.05 - i * 0.27) * s, 1.5 * s, 9),
+        i % 2 ? pineMat2 : pineMat,
+      );
+      cone.position.y = (1.15 + i * 0.78) * s;
+      cone.castShadow = true;
+      grp.add(cone);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry((0.55 - i * 0.14) * s, 0.5 * s, 9), snowMat);
+      cap.position.y = (1.62 + i * 0.78) * s;
+      grp.add(cap);
+    }
+    grp.position.set(x, 0, z);
+    grp.rotation.y = rnd() * Math.PI;
+    scene.add(grp);
+  };
+  for (let i = 0; i < 64; i++) {
+    const side = i % 2 ? 1 : -1;
+    tree(side * (9.5 + rnd() * 17), -8 + rnd() * 52, 1.0 + rnd() * 1.3);
+  }
+  for (let i = 0; i < 16; i++) tree(-22 + rnd() * 44, 38 + rnd() * 16, 1.3 + rnd() * 1.4);
+
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x7b8b9c, roughness: 1, flatShading: true });
+  const peaks = [[-46, 105, 34, 30], [-10, 122, 48, 38], [30, 112, 38, 31], [64, 96, 30, 23], [-72, 88, 28, 20]];
+  for (const [x, z, r, h] of peaks) {
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 11), rockMat);
+    peak.position.set(x, h / 2 - 1, z);
+    peak.rotation.y = rnd() * Math.PI;
+    scene.add(peak);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.38, h * 0.38, 11), snowMat);
+    cap.position.set(x, h - h * 0.19 - 1, z);
+    cap.rotation.y = peak.rotation.y;
+    scene.add(cap);
+  }
+
+  // Warming hut with lit windows, right of the house.
+  const hut = new THREE.Group();
+  const hutMat = new THREE.MeshStandardMaterial({ map: woodTexture('#5d4630', '#3e2d1e'), roughness: 0.95 });
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.5, 3.4), hutMat);
+  walls.position.y = 1.25;
+  walls.castShadow = walls.receiveShadow = true;
+  hut.add(walls);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.7, 4),
+    new THREE.MeshStandardMaterial({ color: 0x3d4a54, roughness: 0.9, flatShading: true }));
+  roof.position.y = 3.35; roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.78);
+  roof.castShadow = true;
+  hut.add(roof);
+  const roofSnow = new THREE.Mesh(new THREE.ConeGeometry(3.35, 1.55, 4), snowMat);
+  roofSnow.position.y = 3.48; roofSnow.rotation.y = Math.PI / 4; roofSnow.scale.set(1, 1, 0.78);
+  hut.add(roofSnow);
+  const winMat = new THREE.MeshStandardMaterial({
+    color: 0xffc36b, emissive: 0xffa63e, emissiveIntensity: 1.6, roughness: 0.4,
+  });
+  for (const wx of [-1.35, 0, 1.35]) {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.85), winMat);
+    win.position.set(wx, 1.45, -1.72);
+    win.rotation.y = Math.PI;
+    hut.add(win);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.99, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x2e2018, roughness: 1 }));
+    frame.position.set(wx, 1.45, -1.70);
+    hut.add(frame);
+    win.position.z = -1.74;
+  }
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0x6b5a52, roughness: 1 }));
+  chimney.position.set(1.5, 3.9, 0.5);
+  hut.add(chimney);
+  hut.position.set(8.6, 0, 23.5);
+  hut.rotation.y = -0.5;
+  scene.add(hut);
+
+  // Lanterns along the boards.
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x2c3438, roughness: 0.7, metalness: 0.4 });
+  const globeMat = new THREE.MeshStandardMaterial({
+    color: 0xffd9a0, emissive: 0xffb45e, emissiveIntensity: 2.0, roughness: 0.3,
+  });
+  window.__lanterns = [];
+  for (const [x, z] of [[-4.2, 3], [4.2, 9], [-4.2, 15], [4.2, 21], [-4.2, 25]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.3, 8), postMat);
+    post.position.set(x, 1.15, z);
+    post.castShadow = true;
+    scene.add(post);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), globeMat);
+    globe.position.set(x, 2.45, z);
+    scene.add(globe);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.22, 8), postMat);
+    cap.position.set(x, 2.68, z);
+    scene.add(cap);
+    window.__lanterns.push(globe);
+  }
+  const lanternLight = new THREE.PointLight(0xffb45e, 14, 16, 1.8);
+  lanternLight.position.set(4.2, 2.5, 21);
+  scene.add(lanternLight);
+}
+
+// ---------- Stones ----------
+const graniteTex = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#7d868b'; g.fillRect(0, 0, 256, 128);
+  const rnd = lcg(31);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = ['rgba(40,46,50,0.5)', 'rgba(210,218,222,0.45)', 'rgba(120,130,136,0.6)'][i % 3];
+    g.fillRect(rnd() * 256, rnd() * 128, 1.8, 1.8);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+})();
+const graniteMat = new THREE.MeshStandardMaterial({ map: graniteTex, roughness: 0.42, metalness: 0.05 });
+const handleMats = {
+  red: new THREE.MeshStandardMaterial({ color: 0xb3312f, roughness: 0.35 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xe3a81c, roughness: 0.35 }),
+};
+function makeStone(team) {
+  const grp = new THREE.Group();
+  const profile = [];
+  profile.push(new THREE.Vector2(0.001, 0.012));
+  profile.push(new THREE.Vector2(0.115, 0.012));
+  profile.push(new THREE.Vector2(0.175, 0.045));
+  profile.push(new THREE.Vector2(P.STONE_R, 0.085));
+  profile.push(new THREE.Vector2(0.175, 0.125));
+  profile.push(new THREE.Vector2(0.13, 0.152));
+  profile.push(new THREE.Vector2(0.001, 0.158));
+  const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 36), graniteMat);
+  body.castShadow = body.receiveShadow = true;
+  grp.add(body);
+  const band = new THREE.Mesh(
+    new THREE.TorusGeometry(0.188, 0.012, 8, 40),
+    new THREE.MeshStandardMaterial({ color: 0x4c565c, roughness: 0.3, metalness: 0.3 }),
+  );
+  band.rotation.x = Math.PI / 2;
+  band.position.y = 0.085;
+  grp.add(band);
+  const handleMat = handleMats[team];
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.05, 12), handleMat);
+  neck.position.y = 0.175;
+  grp.add(neck);
+  const grip = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.024, 10, 24, Math.PI), handleMat);
+  grip.position.y = 0.19;
+  grip.castShadow = true;
+  grp.add(grip);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), handleMat);
+  knob.position.y = 0.205;
+  grp.add(knob);
+  return grp;
+}
+const stoneMeshes = new Map();
+function syncStones(stones) {
+  const seen = new Set();
+  for (const s of stones) {
+    seen.add(s.id);
+    let mesh = stoneMeshes.get(s.id);
+    if (!mesh) {
+      mesh = makeStone(s.team);
+      stoneMeshes.set(s.id, mesh);
+      scene.add(mesh);
+    }
+    mesh.visible = !s.out;
+    mesh.position.set(s.x, 0, s.z);
+  }
+  for (const [id, mesh] of stoneMeshes) {
+    if (!seen.has(id)) { scene.remove(mesh); stoneMeshes.delete(id); }
+  }
+}
+
+// Aim arrow: short line only — never a trajectory oracle.
+const aimArrow = new THREE.Group();
+{
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xb3312f, emissive: 0x7a1c1a, emissiveIntensity: 0.55, roughness: 0.4,
+  });
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 1), mat);
+  shaft.name = 'shaft';
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.42, 4), mat);
+  head.rotation.x = Math.PI / 2;
+  head.name = 'head';
+  aimArrow.add(shaft, head);
+  aimArrow.position.y = 0.05;
+  scene.add(aimArrow);
+}
+function updateAimArrow(shot, visible) {
+  aimArrow.visible = visible;
+  if (!visible) return;
+  const len = 1.1 + shot.power * 0.045;
+  const shaft = aimArrow.getObjectByName('shaft');
+  const head = aimArrow.getObjectByName('head');
+  shaft.scale.z = len;
+  shaft.position.z = len / 2 + 0.25;
+  head.position.z = len + 0.45;
+  aimArrow.rotation.y = P.shotAngle(shot.aim);
+  aimArrow.position.set(0, 0.05, 0);
+}
+
+// Ice-spray particles (pooled points).
+const PARTICLES = 420;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(PARTICLES * 3);
+const pVel = new Float32Array(PARTICLES * 3);
+const pLife = new Float32Array(PARTICLES);
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+const points = new THREE.Points(pGeo, new THREE.PointsMaterial({
+  color: 0xffffff, size: 0.055, transparent: true, opacity: 0.85, depthWrite: false,
+}));
+points.frustumCulled = false;
+scene.add(points);
+let pCursor = 0;
+const sprayRnd = lcg(999);
+function spray(x, z, count, spread = 1) {
+  for (let i = 0; i < count; i++) {
+    const k = pCursor; pCursor = (pCursor + 1) % PARTICLES;
+    pPos[k * 3] = x; pPos[k * 3 + 1] = 0.06; pPos[k * 3 + 2] = z;
+    pVel[k * 3] = (sprayRnd() - 0.5) * 1.4 * spread;
+    pVel[k * 3 + 1] = 0.7 + sprayRnd() * 1.5 * spread;
+    pVel[k * 3 + 2] = (sprayRnd() - 0.5) * 1.4 * spread;
+    pLife[k] = 0.45 + sprayRnd() * 0.4;
+  }
+}
+function stepParticles(dt) {
+  for (let k = 0; k < PARTICLES; k++) {
+    if (pLife[k] <= 0) { pPos[k * 3 + 1] = -5; continue; }
+    pLife[k] -= dt;
+    pVel[k * 3 + 1] -= 5.5 * dt;
+    pPos[k * 3] += pVel[k * 3] * dt;
+    pPos[k * 3 + 1] = Math.max(0.02, pPos[k * 3 + 1] + pVel[k * 3 + 1] * dt);
+    pPos[k * 3 + 2] += pVel[k * 3 + 2] * dt;
+  }
+  pGeo.attributes.position.needsUpdate = true;
+}
+
+// ---------- Audio (WebAudio, all synthesized) ----------
+let audio = null;
+function ensureAudio() {
+  if (audio) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return audio; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const master = ctx.createGain();
+  master.gain.value = settings.sound ? settings.volume / 100 : 0;
+  master.connect(ctx.destination);
+  // Slide rumble: looped filtered noise, gain follows stone speed.
+  const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const data = noiseBuf.getChannelData(0);
+  const rnd = lcg(4242);
+  for (let i = 0; i < data.length; i++) data[i] = rnd() * 2 - 1;
+  const slideSrc = ctx.createBufferSource();
+  slideSrc.buffer = noiseBuf; slideSrc.loop = true;
+  const slideFilter = ctx.createBiquadFilter();
+  slideFilter.type = 'lowpass'; slideFilter.frequency.value = 420;
+  const slideGain = ctx.createGain(); slideGain.gain.value = 0;
+  slideSrc.connect(slideFilter).connect(slideGain).connect(master);
+  slideSrc.start();
+  audio = { ctx, master, slideGain, slideFilter, noiseBuf };
+  return audio;
+}
+function tone(freq, dur, type = 'sine', gain = 0.18, when = 0) {
+  if (!settings.sound) return;
+  const { ctx, master } = ensureAudio();
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  const t0 = ctx.currentTime + when;
+  osc.type = type; osc.frequency.value = freq;
+  g.gain.setValueAtTime(gain, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g).connect(master);
+  osc.start(t0); osc.stop(t0 + dur + 0.02);
+}
+const sfx = {
+  tick: () => tone(880, 0.05, 'triangle', 0.06),
+  deny: () => { tone(160, 0.16, 'square', 0.07); tone(120, 0.2, 'square', 0.06, 0.05); },
+  release: () => tone(320, 0.18, 'triangle', 0.1),
+  clack: (force) => {
+    if (!settings.sound) return;
+    const { ctx, master, noiseBuf } = ensureAudio();
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.value = 1900 + force * 500; bp.Q.value = 6;
+    const g = ctx.createGain();
+    const v = Math.min(0.5, 0.12 + force * 0.16);
+    g.gain.setValueAtTime(v, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
+    src.connect(bp).connect(g).connect(master);
+    src.start(); src.stop(ctx.currentTime + 0.16);
+    tone(1250 + force * 300, 0.09, 'sine', v * 0.35);
+  },
+  chime: () => { [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.5, 'sine', 0.14, i * 0.11)); },
+  low: () => { tone(392, 0.4, 'sine', 0.12); tone(330, 0.55, 'sine', 0.12, 0.14); },
+};
+function setSlideSound(speed) {
+  if (!audio) return;
+  const target = settings.sound ? Math.min(0.16, speed * 0.028) : 0;
+  audio.slideGain.gain.setTargetAtTime(target, audio.ctx.currentTime, 0.08);
+  audio.slideFilter.frequency.setTargetAtTime(260 + speed * 90, audio.ctx.currentTime, 0.1);
+}
+
+// ---------- Game state / screens ----------
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+let screen = 'menu'; // menu | playing | complete
+let overlay = null;  // how | settings | pause
+let end = P.createEnd(0);
+let anim = null;     // { result, t, eventsFired }
+let toastTimer = 0;
+let trauma = 0;
+let camPos = new THREE.Vector3(-7.5, 5.6, P.TEE - 10);
+let camLook = new THREE.Vector3(2.2, 0.3, P.TEE);
+let elapsed = 0;
+
+function weightName(power) {
+  if (power < 15) return 'Guard';
+  if (power < 20) return 'Draw';
+  if (power < 23) return 'Button';
+  if (power < 27) return 'Firm';
+  return 'Takeout';
+}
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+function refreshHUD() {
+  const level = P.LEVELS[end.levelIndex];
+  $('plaque-end').textContent = `End ${ROMAN[end.levelIndex]} · ${level.name}`;
+  $('plaque-target').textContent = level.target;
+  $('hint').textContent = level.hint;
+  const pips = $('plaque-stones');
+  pips.innerHTML = '';
+  for (let i = 0; i < P.STONES_PER_END; i++) {
+    const pip = document.createElement('span');
+    pip.className = 'stone-pip' + (i < end.thrown ? ' spent' : '');
+    pips.appendChild(pip);
+  }
+  const score = P.scoreStones(end.stones);
+  $('score-red').textContent = score.red;
+  $('score-yellow').textContent = score.yellow;
+  const deg = (end.shot.aim * P.AIM_STEP_DEG).toFixed(1);
+  $('aim-read').textContent = `${end.shot.aim > 0 ? '+' : ''}${deg}°`;
+  $('power-read').textContent = `${end.shot.power} · ${weightName(end.shot.power)}`;
+  $('curl-toggle').textContent = end.shot.spin > 0 ? '↻ In-turn' : '↺ Out-turn';
+  $('release').disabled = end.phase !== 'aim';
+  updateAimArrow(end.shot, screen === 'playing' && end.phase === 'aim' && !overlay);
+}
+function showScreen(name) {
+  screen = name;
+  $('menu').classList.toggle('hidden', name !== 'menu');
+  $('hud').classList.toggle('hidden', name === 'menu');
+  $('complete').classList.toggle('hidden', name !== 'complete');
+  if (name === 'menu') buildEndCards();
+  refreshHUD();
+}
+function showOverlay(name) {
+  overlay = name;
+  $('how').classList.toggle('hidden', name !== 'how');
+  $('settings').classList.toggle('hidden', name !== 'settings');
+  $('pause').classList.toggle('hidden', name !== 'pause');
+  refreshHUD();
+}
+function houseIcon() {
+  return `<svg class="house-icon" width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
+    <circle cx="23" cy="23" r="21" fill="#2e5f9e"/><circle cx="23" cy="23" r="13.5" fill="#eef3f4"/>
+    <circle cx="23" cy="23" r="6.8" fill="#b23a36"/><circle cx="23" cy="23" r="1.8" fill="#eef3f4"/></svg>`;
+}
+function buildEndCards() {
+  const wrap = $('end-cards');
+  wrap.innerHTML = '';
+  P.LEVELS.forEach((level, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'end-card';
+    const locked = i + 1 > save.unlocked;
+    btn.disabled = locked;
+    const rank = save.ranks[i];
+    btn.innerHTML = `${houseIcon()}
+      <span><span class="end-name">End ${ROMAN[i]} · ${level.name}</span><br>
+      <span class="end-meta">${locked ? 'Take the previous end to unlock'
+        : `${level.district} · count ${level.target} · ${level.opp.length} yellow waiting`}</span></span>
+      ${rank ? `<span class="end-rank">${rank}</span>` : ''}`;
+    btn.addEventListener('click', () => { ensureAudio(); sfx.tick(); startEnd(i); });
+    wrap.appendChild(btn);
+  });
+}
+function startEnd(i) {
+  end = P.createEnd(i);
+  anim = null;
+  camPos.set(0, 5.4, -7.0);
+  camLook.set(0, 0.1, 9.0);
+  syncStones([...end.stones, { id: 'r0', team: 'red', x: 0, z: 0, out: false }]);
+  showOverlay(null);
+  showScreen('playing');
+}
+function deny(msg) { toast(msg); sfx.deny(); }
+function adjustAim(d) {
+  if (screen !== 'playing' || overlay) return;
+  if (end.phase !== 'aim') return deny('A stone is still running — let it settle.');
+  end.shot = P.clampShot({ ...end.shot, aim: end.shot.aim + d });
+  sfx.tick(); refreshHUD();
+}
+function adjustPower(d) {
+  if (screen !== 'playing' || overlay) return;
+  if (end.phase !== 'aim') return deny('A stone is still running — let it settle.');
+  end.shot = P.clampShot({ ...end.shot, power: end.shot.power + d });
+  sfx.tick(); refreshHUD();
+}
+function toggleCurl() {
+  if (screen !== 'playing' || overlay) return;
+  if (end.phase !== 'aim') return deny('The turn is set once the stone is away.');
+  end.shot = { ...end.shot, spin: -end.shot.spin };
+  sfx.tick(); refreshHUD();
+}
+function release() {
+  if (screen !== 'playing' || overlay) return;
+  const denial = P.releaseDenial(end);
+  if (denial) return deny(denial);
+  ensureAudio();
+  const result = P.simulateShot(end.stones, end.shot);
+  end.phase = 'sliding';
+  anim = { result, t: 0, fired: 0 };
+  sfx.release();
+  refreshHUD();
+}
+function finishSlide() {
+  const { result } = anim;
+  anim = null;
+  setSlideSound(0);
+  end.stones = result.stones;
+  end.thrown += 1;
+  syncStones(end.stones);
+  if (end.thrown >= P.STONES_PER_END) {
+    end.phase = 'done';
+    completeEnd(result.score);
+  } else {
+    end.phase = 'aim';
+    end.shot = { ...P.DEFAULT_SHOT };
+    syncStones([...end.stones, {
+      id: 'r' + end.thrown, team: 'red', x: 0, z: 0, out: false,
+    }]);
+    const score = result.score;
+    toast(score.red > 0
+      ? `Counting ${score.red} for red — ${P.STONES_PER_END - end.thrown} stone(s) to come.`
+      : score.yellow > 0
+        ? `Yellow counts ${score.yellow}. ${P.STONES_PER_END - end.thrown} stone(s) to answer.`
+        : 'Blank so far — the house is open.');
+  }
+  refreshHUD();
+}
+function completeEnd(score) {
+  const level = P.LEVELS[end.levelIndex];
+  const won = score.red >= level.target;
+  const rank = P.rankFor(score.red, level.target, end.stones);
+  if (won) {
+    sfx.chime();
+    const order = { B: 1, A: 2, S: 3 };
+    if (!save.ranks[end.levelIndex] || order[rank] > order[save.ranks[end.levelIndex]]) {
+      save.ranks[end.levelIndex] = rank;
+    }
+    save.best[end.levelIndex] = Math.max(save.best[end.levelIndex] || 0, score.red);
+    save.unlocked = Math.max(save.unlocked, Math.min(P.LEVELS.length, end.levelIndex + 2));
+    persistSave();
+  } else {
+    sfx.low();
+  }
+  $('complete-title').textContent = won
+    ? (end.levelIndex + 1 >= P.LEVELS.length ? 'The house is yours' : 'End taken')
+    : 'End lost';
+  $('complete-text').textContent = won
+    ? `Red counts ${score.red} against a target of ${level.target} on ${level.name}. Rank ${rank}.`
+    : score.yellow > 0
+      ? `Yellow counts ${score.yellow}; red needed ${level.target}. The guard, the weight, the curl — throw it again.`
+      : `A blank end; red needed ${level.target}. Throw it again.`;
+  const stamp = $('complete-stamp');
+  stamp.textContent = rank || '';
+  stamp.classList.toggle('hidden', !won);
+  $('complete-next').classList.toggle('hidden', !(won && end.levelIndex + 1 < P.LEVELS.length));
+  setTimeout(() => { if (screen === 'playing') showScreen('complete'); }, 650);
+  refreshHUD();
+}
+
+// ---------- Input ----------
+$('aim-left').addEventListener('click', () => adjustAim(-1));
+$('aim-right').addEventListener('click', () => adjustAim(1));
+$('power-down').addEventListener('click', () => adjustPower(-1));
+$('power-up').addEventListener('click', () => adjustPower(1));
+$('curl-toggle').addEventListener('click', toggleCurl);
+$('release').addEventListener('click', release);
+$('btn-restart').addEventListener('click', () => startEnd(end.levelIndex));
+$('btn-menu').addEventListener('click', () => { showOverlay(null); showScreen('menu'); });
+$('btn-pause').addEventListener('click', () => { end.paused = true; showOverlay('pause'); });
+$('btn-how').addEventListener('click', () => showOverlay('how'));
+$('how-close').addEventListener('click', () => showOverlay(null));
+$('btn-settings').addEventListener('click', () => showOverlay('settings'));
+$('settings-close').addEventListener('click', () => showOverlay(null));
+$('pause-resume').addEventListener('click', () => { end.paused = false; showOverlay(null); });
+$('pause-restart').addEventListener('click', () => { end.paused = false; startEnd(end.levelIndex); });
+$('pause-menu').addEventListener('click', () => { end.paused = false; showOverlay(null); showScreen('menu'); });
+$('complete-next').addEventListener('click', () => startEnd(end.levelIndex + 1));
+$('complete-replay').addEventListener('click', () => startEnd(end.levelIndex));
+$('complete-menu').addEventListener('click', () => showScreen('menu'));
+
+function syncSettingsUI() {
+  $('set-shake').value = settings.shake;
+  $('set-shake-val').textContent = settings.shake + '%';
+  $('set-flash').checked = settings.flash;
+  $('set-sound').checked = settings.sound;
+  $('set-volume').value = settings.volume;
+  $('set-volume-val').textContent = settings.volume + '%';
+  if (audio) audio.master.gain.value = settings.sound ? settings.volume / 100 : 0;
+}
+$('set-shake').addEventListener('input', (e) => { settings.shake = +e.target.value; persistSettings(); syncSettingsUI(); });
+$('set-flash').addEventListener('change', (e) => { settings.flash = e.target.checked; persistSettings(); syncSettingsUI(); });
+$('set-sound').addEventListener('change', (e) => { settings.sound = e.target.checked; persistSettings(); syncSettingsUI(); });
+$('set-volume').addEventListener('input', (e) => { settings.volume = +e.target.value; persistSettings(); syncSettingsUI(); });
+
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  const k = e.key;
+  if (k === 'ArrowLeft') { adjustAim(-1); e.preventDefault(); }
+  else if (k === 'ArrowRight') { adjustAim(1); e.preventDefault(); }
+  else if (k === 'ArrowUp') { adjustPower(1); e.preventDefault(); }
+  else if (k === 'ArrowDown') { adjustPower(-1); e.preventDefault(); }
+  else if (k === 'c' || k === 'C') toggleCurl();
+  else if (k === ' ') { release(); e.preventDefault(); }
+  else if (k === 'r' || k === 'R') { if (screen !== 'menu') startEnd(end.levelIndex); }
+  else if (k === 'p' || k === 'P' || k === 'Escape') {
+    if (overlay === 'pause') { end.paused = false; showOverlay(null); }
+    else if (overlay) showOverlay(null);
+    else if (screen === 'playing') { end.paused = true; showOverlay('pause'); }
+  } else if (k === 'm' || k === 'M') {
+    settings.sound = !settings.sound; persistSettings(); syncSettingsUI();
+    toast(settings.sound ? 'Sound on.' : 'Muted.');
+  } else if (k === 's' || k === 'S') {
+    if (screen === 'playing') deny('The brooms stay racked — sweeping is sealed for later ends.');
+  }
+});
+addEventListener('pointerdown', () => ensureAudio(), { once: true });
+
+// ---------- Camera + main loop ----------
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+const desiredPos = new THREE.Vector3();
+const desiredLook = new THREE.Vector3();
+function updateCamera(dt) {
+  if (screen === 'menu') {
+    const a = elapsed * 0.07;
+    desiredPos.set(-7.5 + Math.sin(a) * 3.5, 5.6 + Math.sin(elapsed * 0.13) * 0.6, P.TEE - 12.5 + Math.cos(a) * 2.5);
+    desiredLook.set(2.2, 0.3, P.TEE);
+  } else if (anim) {
+    const frame = anim.result.frames[Math.min(
+      anim.result.frames.length - 1, Math.floor(anim.t / P.DT))];
+    const shooter = frame.stones[frame.stones.length - 1];
+    desiredPos.set(shooter.x * 0.55, 3.1, Math.max(-4.6, shooter.z - 6.4));
+    desiredLook.set(shooter.x * 0.8, 0.25, shooter.z + 5.5);
+  } else if (end.phase === 'done' || screen === 'complete') {
+    desiredPos.set(4.6, 5.2, P.TEE - 8.6);
+    desiredLook.set(0, 0.2, P.TEE);
+  } else {
+    desiredPos.set(0, 5.4, -7.0);
+    desiredLook.set(end.shot.aim * 0.12, 0.1, 9.0);
+  }
+  const k = 1 - Math.exp(-dt * (anim ? 3.2 : 2.0));
+  camPos.lerp(desiredPos, k);
+  camLook.lerp(desiredLook, k);
+  trauma = Math.max(0, trauma - dt * 1.6);
+  const shakeAmp = (settings.shake / 100) * trauma * trauma * 0.16;
+  camera.position.set(
+    camPos.x + (Math.sin(elapsed * 47) * shakeAmp),
+    camPos.y + (Math.cos(elapsed * 39) * shakeAmp),
+    camPos.z,
+  );
+  camera.lookAt(camLook);
+}
+
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const rawDt = (now - last) / 1000;
+  const dt = Math.min(0.05, rawDt);
+  last = now;
+  if (!end.paused) {
+    elapsed += dt;
+    if (anim) {
+      anim.t += Math.min(0.3, rawDt) * 1.3; // brisker than real ice; real-time even at low FPS
+      const { result } = anim;
+      const idx = Math.min(result.frames.length - 1, Math.floor(anim.t / P.DT));
+      const frame = result.frames[idx];
+      syncStones(frame.stones);
+      const prev = result.frames[Math.max(0, idx - 3)];
+      const shooter = frame.stones[frame.stones.length - 1];
+      const prevShooter = prev.stones[prev.stones.length - 1];
+      const speed = Math.hypot(shooter.x - prevShooter.x, shooter.z - prevShooter.z) / (3 * P.DT);
+      setSlideSound(shooter.out ? 0 : speed);
+      if (speed > 1.6 && !shooter.out) spray(shooter.x, shooter.z, 2, speed / 5);
+      const spinDir = result.shot.spin;
+      const mesh = stoneMeshes.get(shooter.id);
+      if (mesh) mesh.rotation.y -= spinDir * dt * (0.4 + speed * 0.22);
+      while (anim.fired < result.events.length && result.events[anim.fired].t <= anim.t) {
+        const ev = result.events[anim.fired++];
+        if (ev.type === 'clack') {
+          sfx.clack(ev.force);
+          spray(ev.x, ev.z, Math.round(10 + ev.force * 16), 1.3);
+          trauma = Math.min(0.65, trauma + ev.force * 0.16);
+        } else if (ev.type === 'out') {
+          toast('Through the back — that stone is gone.');
+        } else if (ev.type === 'hog') {
+          toast('Short of the hog line — taken off. More weight.');
+        }
+      }
+      if (anim.t >= result.duration + 0.25) finishSlide();
+    }
+    stepParticles(dt);
+    // Lantern flicker (suppressed under reduce-flashing).
+    if (!settings.flash) {
+      const flicker = 1.85 + Math.sin(elapsed * 9.3) * 0.12 + Math.sin(elapsed * 23.7) * 0.06;
+      for (const globe of window.__lanterns) globe.material.emissiveIntensity = flicker;
+    }
+  }
+  updateCamera(dt);
+  renderer.render(scene, camera);
+}
+
+// ---------- Boot + test hook ----------
+syncSettingsUI();
+const startLevel = params.get('level');
+if (startLevel !== null && P.LEVELS[+startLevel - 1]) {
+  startEnd(+startLevel - 1);
+} else {
+  end = P.createEnd(0);
+  syncStones([...end.stones, { id: 'r0', team: 'red', x: 0, z: 0, out: false }]);
+  showScreen('menu');
+}
+requestAnimationFrame(loop);
+
+window.__curling = {
+  version: P.VERSION,
+  state: () => ({
+    screen, overlay,
+    levelIndex: end.levelIndex,
+    phase: end.phase,
+    paused: end.paused,
+    thrown: end.thrown,
+    shot: { ...end.shot },
+    stones: end.stones.map((s) => ({ ...s })),
+    score: P.scoreStones(end.stones),
+    settings: { ...settings },
+    unlocked: save.unlocked,
+  }),
+  startEnd: (i) => startEnd(i),
+  setShot: (shot) => { end.shot = P.clampShot({ ...end.shot, ...shot }); refreshHUD(); },
+  release: () => release(),
+  adjustAim, adjustPower, toggleCurl,
+  showOverlay: (name) => showOverlay(name),
+  levels: P.LEVELS,
+};
