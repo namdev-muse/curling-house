@@ -805,7 +805,9 @@ function completeEnd(score) {
     ? `Red counts ${score.red} against a target of ${level.target} on ${level.name}. Rank ${rank}.`
     : score.yellow > 0
       ? `Yellow counts ${score.yellow}; red needed ${level.target}. The guard, the weight, the curl — throw it again.`
-      : `A blank end; red needed ${level.target}. Throw it again.`;
+      : score.red > 0
+        ? `Red counts ${score.red}, short of the ${level.target} needed. One more true stone — throw it again.`
+        : `A blank end; red needed ${level.target}. Throw it again.`;
   const stamp = $('complete-stamp');
   stamp.textContent = rank || '';
   stamp.classList.toggle('hidden', !won);
