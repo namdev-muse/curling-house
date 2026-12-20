@@ -1,4 +1,4 @@
-// The Curling House v0.2.0 — headless render check: menu over the live
+// The Curling House v0.3.0 — headless render check: menu over the live
 // loch, a real thrown stone via keyboard, a full end via the solver
 // line, settings/accessibility toggles, and the size sweep.
 import path from 'node:path';
@@ -15,15 +15,17 @@ async function waitPhase(page, phase, timeout = 30000) {
 const { page, errors, goto, shot, close } = await launchGame({ width: 1280, height: 720 });
 try {
   await goto();
-  check('hook version 0.2.0', await page.evaluate(() => window.__curling.version) === '0.2.0');
+  check('hook version 0.3.0', await page.evaluate(() => window.__curling.version) === '0.3.0');
   check('menu over live scene', await page.evaluate(() =>
     window.__curling.state().screen === 'menu'
     && !document.getElementById('menu').classList.contains('hidden')));
-  check('six end cards, later ends locked', await page.evaluate(() => {
+  check('twelve end cards in three rinks, later ends locked', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('.end-card')];
-    return cards.length === 6 && !cards[0].disabled && cards[1].disabled && cards[5].disabled;
+    const heads = [...document.querySelectorAll('.rink-head')].map((h) => h.textContent);
+    return cards.length === 12 && !cards[0].disabled && cards[1].disabled && cards[11].disabled
+      && heads.join('|') === 'The Dawn Loch|Pine Hollow|Night Floodlit';
   }));
-  check('menu panel fits six cards without clipping actions', await page.evaluate(() => {
+  check('menu panel fits twelve cards without clipping actions', await page.evaluate(() => {
     window.__menuFit = (() => { const p = document.getElementById('menu-panel');
       return p.scrollHeight + '/' + p.clientHeight; })();
     const panel = document.getElementById('menu-panel');
@@ -101,6 +103,20 @@ try {
     && document.getElementById('plaque-target').textContent === '3'));
   await page.waitForTimeout(700);
   await shot(path.join(SHOTS, 'end6-1280x720.png'));
+  await goto('?level=8&unlock=1');
+  check('deep link ?level=8 (The Crowd, Pine Hollow, target 3)', await page.evaluate(() =>
+    window.__curling.state().levelIndex === 7
+    && document.getElementById('plaque-target').textContent === '3'
+    && document.getElementById('plaque-sub').textContent.includes('Pine Hollow')));
+  await page.waitForTimeout(700);
+  await shot(path.join(SHOTS, 'end8-1280x720.png'));
+  await goto('?level=12&unlock=1');
+  check('deep link ?level=12 (Last Stone, Night Floodlit, target 3)', await page.evaluate(() =>
+    window.__curling.state().levelIndex === 11
+    && document.getElementById('plaque-target').textContent === '3'
+    && document.getElementById('plaque-sub').textContent.includes('Night Floodlit')));
+  await page.waitForTimeout(900);
+  await shot(path.join(SHOTS, 'end12-1280x720.png'));
   check('no console errors (1280x720)', errors.length === 0, errors.join(' | '));
 } finally {
   await close();

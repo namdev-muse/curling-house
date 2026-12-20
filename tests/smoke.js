@@ -1,4 +1,4 @@
-// The Curling House v0.2.0 — smoke tests for the pure sim.
+// The Curling House v0.3.0 — smoke tests for the pure sim.
 import * as P from '../physics.js';
 
 let passed = 0, failed = 0;
@@ -8,11 +8,14 @@ const check = (name, cond, extra) => {
 };
 const near = (a, b, eps = 0.05) => Math.abs(a - b) <= eps;
 
-check('version 0.2.0', P.VERSION === '0.2.0');
-check('six ends (M2)', P.LEVELS.length === 6);
-check('end names', P.LEVELS.map((l) => l.name).join('|') === 'First Ice|The Guard|The Button|Corner Guards|Frozen Fast|The Double');
-check('targets 2/2/2/2/2/3 (sawtooth, climax counts three)',
-  P.LEVELS.map((l) => l.target).join('/') === '2/2/2/2/2/3');
+check('version 0.3.0', P.VERSION === '0.3.0');
+check('twelve ends (M3)', P.LEVELS.length === 12);
+check('end names', P.LEVELS.map((l) => l.name).join('|') === 'First Ice|The Guard|The Button|Corner Guards|Frozen Fast|The Double|The Split|The Crowd|Lantern Light|The Wick|The Port|Last Stone');
+check('targets sawtooth to count-three climaxes',
+  P.LEVELS.map((l) => l.target).join('/') === '2/2/2/2/2/3/2/3/2/2/2/3');
+check('three rinks of four ends',
+  P.LEVELS.map((l) => l.district).join('|') ===
+  'The Dawn Loch|The Dawn Loch|The Dawn Loch|The Dawn Loch|Pine Hollow|Pine Hollow|Pine Hollow|Pine Hollow|Night Floodlit|Night Floodlit|Night Floodlit|Night Floodlit');
 check('every end has opponent stones + hint',
   P.LEVELS.every((l) => l.opp.length >= 1 && l.hint.length > 20 && l.district.length > 3));
 

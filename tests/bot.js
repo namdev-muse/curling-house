@@ -1,4 +1,4 @@
-// The Curling House v0.2.0 — bot gates: solver certifies every end's
+// The Curling House v0.3.0 — bot gates: solver certifies every end's
 // target reachable with legal discrete shots; no-input, one-strategy
 // and seeded-random bots must fail.
 import * as P from '../physics.js';
