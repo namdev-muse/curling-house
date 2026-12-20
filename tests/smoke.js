@@ -1,4 +1,4 @@
-// The Curling House v0.1.0 — smoke tests for the pure sim.
+// The Curling House v0.2.0 — smoke tests for the pure sim.
 import * as P from '../physics.js';
 
 let passed = 0, failed = 0;
@@ -8,12 +8,13 @@ const check = (name, cond, extra) => {
 };
 const near = (a, b, eps = 0.05) => Math.abs(a - b) <= eps;
 
-check('version 0.1.0', P.VERSION === '0.1.0');
-check('three M1 ends', P.LEVELS.length === 3);
-check('end names', P.LEVELS.map((l) => l.name).join('|') === 'First Ice|The Guard|The Button');
-check('targets are 2/2/2', P.LEVELS.every((l) => l.target === 2));
+check('version 0.2.0', P.VERSION === '0.2.0');
+check('six ends (M2)', P.LEVELS.length === 6);
+check('end names', P.LEVELS.map((l) => l.name).join('|') === 'First Ice|The Guard|The Button|Corner Guards|Frozen Fast|The Double');
+check('targets 2/2/2/2/2/3 (sawtooth, climax counts three)',
+  P.LEVELS.map((l) => l.target).join('/') === '2/2/2/2/2/3');
 check('every end has opponent stones + hint',
-  P.LEVELS.every((l) => l.opp.length >= 1 && l.hint.length > 20));
+  P.LEVELS.every((l) => l.opp.length >= 1 && l.hint.length > 20 && l.district.length > 3));
 
 // Scoring: closest team counts stones inside the opponent's best.
 const S = (team, x, z, out = false) => ({ id: team + x, team, x, z, mass: 1, out });

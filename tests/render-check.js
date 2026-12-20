@@ -1,4 +1,4 @@
-// The Curling House v0.1.0 — headless render check: menu over the live
+// The Curling House v0.2.0 — headless render check: menu over the live
 // loch, a real thrown stone via keyboard, a full end via the solver
 // line, settings/accessibility toggles, and the size sweep.
 import path from 'node:path';
@@ -15,14 +15,23 @@ async function waitPhase(page, phase, timeout = 30000) {
 const { page, errors, goto, shot, close } = await launchGame({ width: 1280, height: 720 });
 try {
   await goto();
-  check('hook version 0.1.0', await page.evaluate(() => window.__curling.version) === '0.1.0');
+  check('hook version 0.2.0', await page.evaluate(() => window.__curling.version) === '0.2.0');
   check('menu over live scene', await page.evaluate(() =>
     window.__curling.state().screen === 'menu'
     && !document.getElementById('menu').classList.contains('hidden')));
-  check('three end cards, later ends locked', await page.evaluate(() => {
+  check('six end cards, later ends locked', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('.end-card')];
-    return cards.length === 3 && !cards[0].disabled && cards[1].disabled;
+    return cards.length === 6 && !cards[0].disabled && cards[1].disabled && cards[5].disabled;
   }));
+  check('menu panel fits six cards without clipping actions', await page.evaluate(() => {
+    window.__menuFit = (() => { const p = document.getElementById('menu-panel');
+      return p.scrollHeight + '/' + p.clientHeight; })();
+    const panel = document.getElementById('menu-panel');
+    const actions = document.getElementById('menu-actions').getBoundingClientRect();
+    const r = panel.getBoundingClientRect();
+    return r.top >= -2 && r.bottom <= innerHeight + 2
+      && actions.bottom <= r.bottom && panel.scrollHeight <= panel.clientHeight + 2;
+  }), await page.evaluate(() => window.__menuFit));
   await shot(path.join(SHOTS, 'menu-1280x720.png'));
 
   // Start End I with a real click, set a draw with real keys, release.
@@ -86,6 +95,12 @@ try {
   }));
   await page.evaluate(() => window.__curling.showOverlay(null));
   await shot(path.join(SHOTS, 'end3-1280x720.png'));
+  await goto('?level=6&unlock=1');
+  check('deep link ?level=6 (The Double, target 3)', await page.evaluate(() =>
+    window.__curling.state().levelIndex === 5
+    && document.getElementById('plaque-target').textContent === '3'));
+  await page.waitForTimeout(700);
+  await shot(path.join(SHOTS, 'end6-1280x720.png'));
   check('no console errors (1280x720)', errors.length === 0, errors.join(' | '));
 } finally {
   await close();

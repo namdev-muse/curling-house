@@ -1,4 +1,4 @@
-// The Curling House v0.1.0 — README screenshot capture.
+// The Curling House v0.2.0 — README screenshot capture.
 import path from 'node:path';
 import { launchGame, GAME_DIR } from './browser-harness.js';
 
