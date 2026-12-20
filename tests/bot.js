@@ -1,4 +1,4 @@
-// The Curling House v0.4.0 — bot gates. Frost bites in every sim, as
+// The Curling House v0.5.0 — bot gates. Frost bites in every sim, as
 // in play. Ends I-X: the restricted solver (standard stone, no
 // sweeping) certifies the target. Ends XI-XII (the M4 system ends):
 // the restricted solver must FAIL even with a wide beam, and a legal

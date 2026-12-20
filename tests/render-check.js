@@ -1,6 +1,8 @@
-// The Curling House v0.4.0 — headless render check: menu over the live
+// The Curling House v0.5.0 — headless render check: menu over the live
 // loch, a real thrown stone via keyboard, a full end via the solver
-// line, settings/accessibility toggles, and the size sweep.
+// line, settings/accessibility toggles, M5 presentation assertions
+// (Continue action, SVG icons, docked result card, motion sequence,
+// fail state, frame rate), and the size sweep.
 import path from 'node:path';
 import { launchGame, makeChecker, GAME_DIR } from './browser-harness.js';
 
@@ -15,7 +17,7 @@ async function waitPhase(page, phase, timeout = 30000) {
 const { page, errors, goto, shot, close } = await launchGame({ width: 1280, height: 720 });
 try {
   await goto();
-  check('hook version 0.4.0', await page.evaluate(() => window.__curling.version) === '0.4.0');
+  check('hook version 0.5.0', await page.evaluate(() => window.__curling.version) === '0.5.0');
   check('menu over live scene', await page.evaluate(() =>
     window.__curling.state().screen === 'menu'
     && !document.getElementById('menu').classList.contains('hidden')));
@@ -34,6 +36,10 @@ try {
     return r.top >= -2 && r.bottom <= innerHeight + 2
       && actions.bottom <= r.bottom && panel.scrollHeight <= panel.clientHeight + 2;
   }), await page.evaluate(() => window.__menuFit));
+  check('continue action is the dominant menu button', await page.evaluate(() => {
+    const c = document.getElementById('btn-continue');
+    return c && !c.classList.contains('hidden') && c.textContent.includes('End I');
+  }));
   await shot(path.join(SHOTS, 'menu-1280x720.png'));
 
   // Start End I with a real click, set a draw with real keys, release.
@@ -59,10 +65,18 @@ try {
   check('keys set aim -6 / power 21', shotState.aim === -6 && shotState.power === 21,
     JSON.stringify(shotState));
   await shot(path.join(SHOTS, 'gameplay-1280x720.png'));
+  check('SVG icons render (no blank glyph buttons)', await page.evaluate(() =>
+    ['btn-restart', 'btn-pause', 'btn-menu', 'aim-left', 'curl-toggle']
+      .every((id) => document.getElementById(id).querySelector('svg'))));
   await page.keyboard.press(' ');
   await waitPhase(page, 'sliding', 5000);
   check('stone sliding after Space', true);
-  await page.waitForTimeout(1800);
+  // Motion sequence: release -> run -> settle approach.
+  await page.waitForTimeout(650);
+  await shot(path.join(SHOTS, 'motion-1-release.png'));
+  await page.waitForTimeout(850);
+  await shot(path.join(SHOTS, 'motion-2-run.png'));
+  await page.waitForTimeout(700);
   await shot(path.join(SHOTS, 'sliding-1280x720.png'));
   // Denial while sliding costs nothing.
   await page.keyboard.press(' ');
@@ -84,7 +98,32 @@ try {
   const done = await page.evaluate(() => window.__curling.state());
   check('end complete, red counted >= target 2', done.score.red >= 2, JSON.stringify(done.score));
   check('next end unlocked', done.unlocked >= 2);
+  await page.waitForTimeout(2600); // stamp-in settles (slow headless compositor)
+  check('result card docked right, stamp clear of text', await page.evaluate(() => {
+    const card = document.getElementById('complete-card').getBoundingClientRect();
+    const stamp = document.getElementById('complete-stamp').getBoundingClientRect();
+    const text = document.getElementById('complete-text').getBoundingClientRect();
+    const overlap = !(stamp.right < text.left || stamp.left > text.right
+      || stamp.bottom < text.top || stamp.top > text.bottom);
+    return card.left > innerWidth * 0.45 && !overlap;
+  }));
   await shot(path.join(SHOTS, 'complete-1280x720.png'));
+  // Fail state capture: a hog-line stone, named and taken off.
+  await goto('?level=1&unlock=1');
+  await page.evaluate(() => {
+    window.__curling.setShot({ aim: 0, power: 6, spin: 1 });
+    window.__curling.release();
+  });
+  await page.waitForFunction(
+    () => window.__curling.state().phase === 'aim', null, { timeout: 30000 });
+  check('hog stone taken off, fail state named', await page.evaluate(() =>
+    window.__curling.state().thrown === 1
+    && !document.getElementById('toast').classList.contains('hidden')));
+  await shot(path.join(SHOTS, 'fail-1280x720.png'));
+  // Performance evidence: draw-call budget (headless SwiftShader fps
+  // is software rasterisation, not a player GPU signal).
+  const drawCalls = await page.evaluate(() => window.__curling.state().drawCalls);
+  check('draw calls within budget (<1100)', drawCalls > 0 && drawCalls < 1100, drawCalls);
 
   // Deep link to End III + pause/settings accessibility toggles.
   await goto('?level=3&unlock=1');
