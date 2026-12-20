@@ -1,0 +1,114 @@
+// The Curling House v0.1.0 — headless render check: menu over the live
+// loch, a real thrown stone via keyboard, a full end via the solver
+// line, settings/accessibility toggles, and the size sweep.
+import path from 'node:path';
+import { launchGame, makeChecker, GAME_DIR } from './browser-harness.js';
+
+const { check, summary } = makeChecker('render-check');
+const SHOTS = path.join(GAME_DIR, 'docs', 'screenshots');
+
+async function waitPhase(page, phase, timeout = 30000) {
+  await page.waitForFunction(
+    (p) => window.__curling.state().phase === p, phase, { timeout });
+}
+
+const { page, errors, goto, shot, close } = await launchGame({ width: 1280, height: 720 });
+try {
+  await goto();
+  check('hook version 0.1.0', await page.evaluate(() => window.__curling.version) === '0.1.0');
+  check('menu over live scene', await page.evaluate(() =>
+    window.__curling.state().screen === 'menu'
+    && !document.getElementById('menu').classList.contains('hidden')));
+  check('three end cards, later ends locked', await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.end-card')];
+    return cards.length === 3 && !cards[0].disabled && cards[1].disabled;
+  }));
+  await shot(path.join(SHOTS, 'menu-1280x720.png'));
+
+  // Start End I with a real click, set a draw with real keys, release.
+  await page.click('.end-card');
+  await page.waitForTimeout(600);
+  check('end I started', await page.evaluate(() =>
+    window.__curling.state().screen === 'playing'
+    && window.__curling.state().phase === 'aim'));
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowUp');
+  const shotState = await page.evaluate(() => window.__curling.state().shot);
+  check('keys set aim -6 / power 21', shotState.aim === -6 && shotState.power === 21,
+    JSON.stringify(shotState));
+  await shot(path.join(SHOTS, 'gameplay-1280x720.png'));
+  await page.keyboard.press(' ');
+  await waitPhase(page, 'sliding', 5000);
+  check('stone sliding after Space', true);
+  await page.waitForTimeout(1800);
+  await shot(path.join(SHOTS, 'sliding-1280x720.png'));
+  // Denial while sliding costs nothing.
+  await page.keyboard.press(' ');
+  check('toast denial while sliding', await page.evaluate(() =>
+    !document.getElementById('toast').classList.contains('hidden')));
+  await waitPhase(page, 'aim');
+  const after1 = await page.evaluate(() => window.__curling.state());
+  check('draw counted, one stone thrown', after1.thrown === 1 && after1.score.red === 1,
+    JSON.stringify(after1.score));
+
+  // Finish the end with two more draws (solver-grade lines) via hook.
+  for (const s of [{ aim: 4, power: 21, spin: -1 }, { aim: -2, power: 22, spin: 1 }]) {
+    await page.evaluate((shotDef) => { window.__curling.setShot(shotDef); window.__curling.release(); }, s);
+    await page.waitForFunction(
+      () => ['aim', 'done'].includes(window.__curling.state().phase), null, { timeout: 30000 });
+  }
+  await page.waitForFunction(
+    () => window.__curling.state().screen === 'complete', null, { timeout: 10000 });
+  const done = await page.evaluate(() => window.__curling.state());
+  check('end complete, red counted >= target 2', done.score.red >= 2, JSON.stringify(done.score));
+  check('next end unlocked', done.unlocked >= 2);
+  await shot(path.join(SHOTS, 'complete-1280x720.png'));
+
+  // Deep link to End III + pause/settings accessibility toggles.
+  await goto('?level=3&unlock=1');
+  check('deep link ?level=3', await page.evaluate(() =>
+    window.__curling.state().levelIndex === 2
+    && window.__curling.state().screen === 'playing'));
+  await page.keyboard.press('p');
+  check('pause overlay', await page.evaluate(() =>
+    window.__curling.state().overlay === 'pause' && window.__curling.state().paused));
+  await page.keyboard.press('p');
+  await page.evaluate(() => window.__curling.showOverlay('settings'));
+  await page.evaluate(() => {
+    const flash = document.getElementById('set-flash');
+    flash.checked = true; flash.dispatchEvent(new Event('change'));
+    const shake = document.getElementById('set-shake');
+    shake.value = 0; shake.dispatchEvent(new Event('input'));
+  });
+  check('accessibility toggles apply (flash on, shake 0)', await page.evaluate(() => {
+    const s = window.__curling.state().settings;
+    return s.flash === true && s.shake === 0;
+  }));
+  await page.evaluate(() => window.__curling.showOverlay(null));
+  await shot(path.join(SHOTS, 'end3-1280x720.png'));
+  check('no console errors (1280x720)', errors.length === 0, errors.join(' | '));
+} finally {
+  await close();
+}
+
+// Size sweep: gameplay must not clip at ultrawide or portrait.
+for (const [w, h] of [[2560, 1080], [1080, 2340]]) {
+  const s = await launchGame({ width: w, height: h });
+  try {
+    await s.goto('?level=2&unlock=1');
+    await s.page.waitForTimeout(700);
+    const ok = await s.page.evaluate(() => {
+      const c = document.getElementById('controls').getBoundingClientRect();
+      const plaque = document.getElementById('plaque').getBoundingClientRect();
+      return c.left >= -2 && c.right <= innerWidth + 2 && c.bottom <= innerHeight + 2
+        && plaque.left >= 0 && plaque.top >= 0;
+    });
+    check(`controls + plaque inside ${w}x${h}`, ok);
+    await s.shot(path.join(SHOTS, `gameplay-${w}x${h}.png`));
+    check(`no console errors (${w}x${h})`, s.errors.length === 0, s.errors.join(' | '));
+  } finally {
+    await s.close();
+  }
+}
+
+process.exit(summary() ? 1 : 0);
