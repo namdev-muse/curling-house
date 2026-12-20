@@ -1,5 +1,19 @@
 # Devlog — The Curling House
 
+## v1.0.0 — Count two (2026-12-20)
+
+Release. Twelve ends across three rinks — dawn loch, pine hollow,
+night floodlit — with sweeping, frost and stone-weight choice all
+binding: the last two ends cannot be taken without them. No gameplay,
+feel or UI change from the playtested v0.5.0 build; this is the
+release bump, refreshed screenshots and the gate verdict.
+
+- Solver-certified targets on every end; no-input, straight-centre,
+  max-weight, always-heavy, always-light and sweep-spam bots fail
+  every end; seeded random shots reach target under 8%.
+- Visual scorecard avg 2.6, no category below 2 (art/world/lighting/
+  UI 3) — PEAK bar met. Final live playthrough FUN GO.
+
 ## v0.5.0 — First light on the loch (2026-12-20)
 
 M5: the PEAK presentation pass. No sim or balance change — the ice
