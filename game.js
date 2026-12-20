@@ -1,4 +1,4 @@
-// The Curling House v0.2.0 — 3D curling stone puzzle (Three.js 0.160.0).
+// The Curling House v0.3.0 — 3D curling stone puzzle (Three.js 0.160.0).
 // Frozen loch at dawn: granite stones, red/yellow handles, tartan and
 // slate. The sim is pure in physics.js; this file renders it, animates
 // precomputed trajectories and owns input, audio and screens.
@@ -57,37 +57,38 @@ const rim = new THREE.DirectionalLight(0x9fc0e0, 0.55);
 rim.position.set(18, 10, -14);
 scene.add(rim);
 
-// Dawn sky dome with a low sun glow.
-{
+// Sky dome, repainted per rink: dawn peach, pine-hollow cold, floodlit night.
+function makeSkyTexture(stops, glow, stars) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#2b4560'); grad.addColorStop(0.42, '#8ba0b4');
-  grad.addColorStop(0.68, '#e3b48e'); grad.addColorStop(0.82, '#f7cf9d');
-  grad.addColorStop(1, '#f3d9b8');
+  for (const [at, col] of stops) grad.addColorStop(at, col);
   g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
-  const sunGlow = g.createRadialGradient(300, 400, 8, 300, 400, 190);
-  sunGlow.addColorStop(0, 'rgba(255,240,205,0.95)');
-  sunGlow.addColorStop(0.25, 'rgba(255,205,140,0.55)');
-  sunGlow.addColorStop(1, 'rgba(255,205,140,0)');
-  g.fillStyle = sunGlow; g.fillRect(0, 0, 1024, 512);
+  if (glow) {
+    const sunGlow = g.createRadialGradient(300, 400, 8, 300, 400, 190);
+    sunGlow.addColorStop(0, glow[0]);
+    sunGlow.addColorStop(0.25, glow[1]);
+    sunGlow.addColorStop(1, glow[2]);
+    g.fillStyle = sunGlow; g.fillRect(0, 0, 1024, 512);
+  }
   const rnd = lcg(77);
   g.fillStyle = 'rgba(255,255,255,0.8)';
-  for (let i = 0; i < 160; i++) {
-    const y = rnd() * 190;
-    g.globalAlpha = 0.25 + rnd() * 0.6 * (1 - y / 200);
+  for (let i = 0; i < 220; i++) {
+    const y = rnd() * 260;
+    g.globalAlpha = stars * (0.25 + rnd() * 0.6 * (1 - y / 280));
     g.fillRect(rnd() * 1024, y, 1.6, 1.6);
   }
   g.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(190, 32, 18),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }),
-  );
-  sky.rotation.y = 0.85;
-  scene.add(sky);
+  return tex;
 }
+const skyMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(190, 32, 18),
+  new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false }),
+);
+skyMesh.rotation.y = 0.85;
+scene.add(skyMesh);
 
 // ---------- Ice sheet (painted canvas texture) ----------
 const ICE = { xHalf: 3.76, zMin: -3, zMax: 29, px: 68 };
@@ -211,6 +212,10 @@ const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f6, roughness: 0.9
 }
 
 // Pine forest, mountains, warming hut, lanterns.
+let lanternLight = null;
+const pineHollow = new THREE.Group(); // denser, closer pines (rinks 2-3)
+const floodlights = new THREE.Group(); // night rink only
+const floodSpots = [];
 {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 });
   const pineMat = new THREE.MeshStandardMaterial({ color: 0x24483a, roughness: 0.95 });
@@ -242,6 +247,19 @@ const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f6, roughness: 0.9
     tree(side * (9.5 + rnd() * 17), -8 + rnd() * 52, 1.0 + rnd() * 1.3);
   }
   for (let i = 0; i < 16; i++) tree(-22 + rnd() * 44, 38 + rnd() * 16, 1.3 + rnd() * 1.4);
+  // Pine Hollow: a second, closer wall of pines crowds the sheet.
+  const hollowTree = (x, z, s) => {
+    const before = scene.children.length;
+    tree(x, z, s);
+    const grp = scene.children[scene.children.length - 1];
+    if (scene.children.length > before) { scene.remove(grp); pineHollow.add(grp); }
+  };
+  for (let i = 0; i < 34; i++) {
+    const side = i % 2 ? 1 : -1;
+    hollowTree(side * (6.2 + rnd() * 3.2), -6 + rnd() * 44, 1.15 + rnd() * 1.25);
+  }
+  pineHollow.visible = false;
+  scene.add(pineHollow);
 
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x7b8b9c, roughness: 1, flatShading: true });
   const peaks = [[-46, 105, 34, 30], [-10, 122, 48, 38], [30, 112, 38, 31], [64, 96, 30, 23], [-72, 88, 28, 20]];
@@ -312,9 +330,97 @@ const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f6, roughness: 0.9
     scene.add(cap);
     window.__lanterns.push(globe);
   }
-  const lanternLight = new THREE.PointLight(0xffb45e, 14, 16, 1.8);
+  lanternLight = new THREE.PointLight(0xffb45e, 14, 16, 1.8);
   lanternLight.position.set(4.2, 2.5, 21);
   scene.add(lanternLight);
+
+  // Floodlight masts for the night rink: twin heads, cold pools of light.
+  const mastMat = new THREE.MeshStandardMaterial({ color: 0x232b30, roughness: 0.6, metalness: 0.5 });
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f8ff, emissive: 0xdceaff, emissiveIntensity: 2.6, roughness: 0.3,
+  });
+  for (const [x, z, tx, tz] of [[-6.4, 6, 0, 10], [6.4, 17, 0, 19.5], [-6.4, 26, 0, 20.5]]) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 6.4, 8), mastMat);
+    mast.position.set(x, 3.2, z);
+    mast.castShadow = true;
+    floodlights.add(mast);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.12), mastMat);
+    bar.position.set(x, 6.45, z);
+    bar.rotation.y = Math.atan2(tx - x, tz - z);
+    floodlights.add(bar);
+    for (const off of [-0.38, 0, 0.38]) {
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.14), headMat);
+      head.position.set(x + Math.cos(bar.rotation.y) * off, 6.32, z - Math.sin(bar.rotation.y) * off);
+      head.rotation.y = bar.rotation.y;
+      head.rotation.x = 0.5;
+      floodlights.add(head);
+    }
+    const spot = new THREE.SpotLight(0xe8f1ff, 260, 42, 0.62, 0.55, 1.6);
+    spot.position.set(x, 6.4, z);
+    spot.target.position.set(tx, 0, tz);
+    floodlights.add(spot, spot.target);
+    floodSpots.push(spot);
+  }
+  floodlights.visible = false;
+  scene.add(floodlights);
+}
+
+
+// ---------- Rinks: one sheet, three lights ----------
+// Ends I-IV The Dawn Loch, V-VIII Pine Hollow, IX-XII Night Floodlit.
+// Relighting is world-visible progression: sky, fog, key light, tree
+// density, lantern/floodlight pools all change with the rink.
+const RINKS = {
+  'The Dawn Loch': {
+    sky: () => makeSkyTexture(
+      [[0, '#2b4560'], [0.42, '#8ba0b4'], [0.68, '#e3b48e'], [0.82, '#f7cf9d'], [1, '#f3d9b8']],
+      ['rgba(255,240,205,0.95)', 'rgba(255,205,140,0.55)', 'rgba(255,205,140,0)'], 0.7),
+    fog: [0xdcc0ac, 70, 200], hemi: [0xbfd4e8, 0x8a7a68, 0.85],
+    sun: [0xffc98f, 2.5, -26, 15, 46], rim: [0x9fc0e0, 0.55],
+    exposure: 1.12, lantern: 14, pines: false, floods: false, globe: 2.0,
+  },
+  'Pine Hollow': {
+    sky: () => makeSkyTexture(
+      [[0, '#1d3247'], [0.45, '#5d7d94'], [0.72, '#a8b8b4'], [0.88, '#d9c9a8'], [1, '#e6d7b8']],
+      ['rgba(255,226,180,0.7)', 'rgba(240,200,150,0.35)', 'rgba(240,200,150,0)'], 0.9),
+    fog: [0xaebfb8, 46, 150], hemi: [0xa8c4d8, 0x5d6a58, 0.7],
+    sun: [0xffd9a8, 2.0, -20, 20, 30], rim: [0x86a8c4, 0.5],
+    exposure: 1.05, lantern: 20, pines: true, floods: false, globe: 2.3,
+  },
+  'Night Floodlit': {
+    sky: () => makeSkyTexture(
+      [[0, '#060d1a'], [0.5, '#10233c'], [0.78, '#1d3550'], [0.92, '#2c4258'], [1, '#36485a']],
+      null, 1.6),
+    fog: [0x14222f, 40, 140], hemi: [0x5d7ba0, 0x2c3438, 0.42],
+    sun: [0xaec8e8, 0.55, 14, 26, -8], rim: [0x7d9cc0, 0.35],
+    exposure: 1.08, lantern: 30, pines: true, floods: true, globe: 2.8,
+  },
+};
+const rinkSkyCache = {};
+let currentRink = null;
+function applyRink(district) {
+  if (district === currentRink) return;
+  currentRink = district;
+  const rink = RINKS[district] || RINKS['The Dawn Loch'];
+  if (!rinkSkyCache[district]) rinkSkyCache[district] = rink.sky();
+  skyMesh.material.map = rinkSkyCache[district];
+  skyMesh.material.needsUpdate = true;
+  scene.fog.color.setHex(rink.fog[0]);
+  scene.fog.near = rink.fog[1];
+  scene.fog.far = rink.fog[2];
+  hemi.color.setHex(rink.hemi[0]);
+  hemi.groundColor.setHex(rink.hemi[1]);
+  hemi.intensity = rink.hemi[2];
+  sun.color.setHex(rink.sun[0]);
+  sun.intensity = rink.sun[1];
+  sun.position.set(rink.sun[2], rink.sun[3], rink.sun[4]);
+  rim.color.setHex(rink.rim[0]);
+  rim.intensity = rink.rim[1];
+  renderer.toneMappingExposure = rink.exposure;
+  if (lanternLight) lanternLight.intensity = rink.lantern;
+  pineHollow.visible = rink.pines;
+  floodlights.visible = rink.floods;
+  for (const globe of window.__lanterns || []) globe.material.emissiveIntensity = rink.globe;
 }
 
 // ---------- Stones ----------
@@ -545,7 +651,7 @@ function toast(msg) {
 function refreshHUD() {
   const level = P.LEVELS[end.levelIndex];
   $('plaque-end').textContent = `End ${ROMAN[end.levelIndex]} · ${level.name}`;
-  $('plaque-target').textContent = level.target;
+  $('plaque-sub').innerHTML = `Count <b id="plaque-target">${level.target}</b> · ${level.district}`;
   $('hint').textContent = level.hint;
   const pips = $('plaque-stones');
   pips.innerHTML = '';
@@ -569,7 +675,7 @@ function showScreen(name) {
   $('menu').classList.toggle('hidden', name !== 'menu');
   $('hud').classList.toggle('hidden', name === 'menu');
   $('complete').classList.toggle('hidden', name !== 'complete');
-  if (name === 'menu') buildEndCards();
+  if (name === 'menu') { applyRink('The Dawn Loch'); buildEndCards(); }
   refreshHUD();
 }
 function showOverlay(name) {
@@ -587,16 +693,25 @@ function houseIcon() {
 function buildEndCards() {
   const wrap = $('end-cards');
   wrap.innerHTML = '';
+  let lastDistrict = null;
   P.LEVELS.forEach((level, i) => {
+    if (level.district !== lastDistrict) {
+      lastDistrict = level.district;
+      const head = document.createElement('div');
+      head.className = 'rink-head rink-' + level.district.split(' ')[0].toLowerCase()
+        + (level.district.startsWith('Night') ? ' rink-night' : level.district.startsWith('Pine') ? ' rink-pine' : ' rink-dawn');
+      head.textContent = level.district;
+      wrap.appendChild(head);
+    }
     const btn = document.createElement('button');
     btn.className = 'end-card';
     const locked = i + 1 > save.unlocked;
     btn.disabled = locked;
     const rank = save.ranks[i];
     btn.innerHTML = `${houseIcon()}
-      <span><span class="end-name">End ${ROMAN[i]} · ${level.name}</span><br>
-      <span class="end-meta">${locked ? 'Take the previous end to unlock'
-        : `${level.district} · count ${level.target} · ${level.opp.length} yellow waiting`}</span></span>
+      <span><span class="end-name">${ROMAN[i]} · ${level.name}</span><br>
+      <span class="end-meta">${locked ? 'Locked — take the previous end'
+        : `count ${level.target} · ${level.opp.length} yellow`}</span></span>
       ${rank ? `<span class="end-rank">${rank}</span>` : ''}`;
     btn.addEventListener('click', () => { ensureAudio(); sfx.tick(); startEnd(i); });
     wrap.appendChild(btn);
@@ -604,6 +719,7 @@ function buildEndCards() {
 }
 function startEnd(i) {
   end = P.createEnd(i);
+  applyRink(P.LEVELS[i].district);
   anim = null;
   camPos.set(0, 5.4, -7.0);
   camLook.set(0, 0.1, 9.0);

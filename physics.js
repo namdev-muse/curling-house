@@ -1,4 +1,4 @@
-// The Curling House v0.2.0 — deterministic pure simulation.
+// The Curling House v0.3.0 — deterministic pure simulation.
 // No DOM, no canvas, no Math.random: the same shot always slides the
 // same way, so pars/targets are solver-certified in tests and the
 // browser only animates the precomputed trajectory.
@@ -11,7 +11,7 @@
 // and unit-tested here from M1 and bind in play at M4 — the UI shows
 // them as sealed "?" chips until then.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const TEE = 20;            // z of the button
 export const HOUSE_R = 1.9;       // outer ring radius
@@ -96,6 +96,48 @@ export const LEVELS = [
     opp: [{ x: -0.25, z: TEE - 0.5 }, { x: 0.35, z: TEE + 0.45 }, { x: 0, z: 15.7 }],
     frost: [{ x: -1.15, z: 17.5, r: 0.8 }, { x: 1.15, z: 18.3, r: 0.75 }],
     hint: 'Count three. A double takeout hides in the angle between the yellows — clear both, then draw the third.',
+  },
+  {
+    name: 'The Split', district: 'Pine Hollow',
+    target: 2,
+    opp: [{ x: 0, z: 15.8 }, { x: -0.85, z: TEE + 0.3 }, { x: 0.85, z: TEE + 0.3 }],
+    frost: [{ x: 0, z: 18.0, r: 0.75 }],
+    hint: 'The counters are split wide behind a centre guard. The middle of the house is empty — own it.',
+  },
+  {
+    name: 'The Crowd', district: 'Pine Hollow',
+    target: 3,
+    opp: [{ x: -0.35, z: 15.9 }, { x: 0.05, z: TEE }, { x: 0.8, z: TEE + 0.6 }, { x: -0.85, z: TEE + 0.55 }],
+    frost: [{ x: -1.2, z: 17.6, r: 0.8 }, { x: 1.25, z: 18.2, r: 0.75 }],
+    hint: 'Count three in a crowded house. Clear the button stone first, then fill the space it leaves.',
+  },
+  {
+    name: 'Lantern Light', district: 'Night Floodlit',
+    target: 2,
+    opp: [{ x: 0.7, z: 16.1 }, { x: -0.6, z: TEE + 0.5 }],
+    frost: [{ x: 0.9, z: 18.4, r: 0.7 }],
+    hint: 'First end under the floodlights. One guard, one counter — draw inside it twice and settle in.',
+  },
+  {
+    name: 'The Wick', district: 'Night Floodlit',
+    target: 2,
+    opp: [{ x: -0.6, z: 18.4 }, { x: 0.35, z: TEE + 0.3 }, { x: -0.9, z: TEE + 0.8 }],
+    frost: [{ x: -1.15, z: 16.9, r: 0.75 }],
+    hint: 'A yellow stands short of the house, left of the road. Wick off it — or curl past and take the button.',
+  },
+  {
+    name: 'The Port', district: 'Night Floodlit',
+    target: 2,
+    opp: [{ x: -0.55, z: 15.7 }, { x: 0.55, z: 15.7 }, { x: 0, z: TEE + 0.2 }, { x: -0.85, z: TEE + 0.7 }],
+    frost: [{ x: 0, z: 17.8, r: 0.8 }],
+    hint: 'Two guards leave a narrow port on the centre line. Thread it with draw weight, or smash the gate open.',
+  },
+  {
+    name: 'Last Stone', district: 'Night Floodlit',
+    target: 3,
+    opp: [{ x: 0.3, z: 15.8 }, { x: -0.15, z: TEE - 0.2 }, { x: 0.7, z: TEE + 0.55 }],
+    frost: [{ x: -1.2, z: 18.0, r: 0.8 }, { x: 1.2, z: 17.4, r: 0.75 }],
+    hint: 'Count three to take the house. Shift the shot stone, then draw two more before the lamps go out.',
   },
 ];
 

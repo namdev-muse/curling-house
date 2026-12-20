@@ -1,6 +1,6 @@
 # The Curling House
 
-A 3D curling stone puzzle on a frozen loch at dawn — granite stones
+A 3D curling stone puzzle on a frozen loch, dawn to floodlit night — granite stones
 with red and yellow handles, tartan and slate, pine shore and a
 warming hut with lit windows. Three red stones an end: set the line,
 the weight and the curl, then release. Draw around the guard, shift
@@ -11,6 +11,7 @@ the shot stone, and count two.
 ![Menu over the dawn loch](docs/screenshots/menu-1280x720.png)
 ![Aiming down the sheet](docs/screenshots/gameplay-1280x720.png)
 ![A stone running for the house](docs/screenshots/sliding-1280x720.png)
+![Last Stone under the floodlights](docs/screenshots/end12-1280x720.png)
 
 ## How it plays
 
@@ -35,14 +36,28 @@ the shot stone, and count two.
   systems already live in the deterministic sim and are unit-tested;
   they bind in play in a later milestone.
 
-## Ends (v0.2.0)
+## Ends (v0.3.0) — twelve ends, three rinks
+
+**The Dawn Loch** (I–IV)
 
 1. **First Ice** — one yellow at the back of the house; learn weight.
 2. **The Guard** — a centre guard and a counter behind it.
 3. **The Button** — yellow on the button, guarded, with a second counter.
 4. **Corner Guards** — guards watch the wings; take the open middle.
+
+**Pine Hollow** (V–VIII) — colder light, pines crowd the sheet.
+
 5. **Frozen Fast** — two yellows frozen nose-to-tail on the button.
 6. **The Double** — count three: a double takeout, then the draw.
+7. **The Split** — counters split wide; own the empty middle.
+8. **The Crowd** — count three in a crowded house; clear the button first.
+
+**Night Floodlit** (IX–XII) — dark sky, lantern and floodlight pools.
+
+9. **Lantern Light** — one guard, one counter; settle in under the lamps.
+10. **The Wick** — a yellow short of the house; wick off it or curl past.
+11. **The Port** — thread the narrow gap between two guards.
+12. **Last Stone** — count three to take the house before the lamps go out.
 
 Every end's target is certified reachable by a solver search over
 legal discrete shots (tests only — never shown in game). No-input,
