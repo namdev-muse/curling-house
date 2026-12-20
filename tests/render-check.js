@@ -1,4 +1,4 @@
-// The Curling House v0.3.0 — headless render check: menu over the live
+// The Curling House v0.4.0 — headless render check: menu over the live
 // loch, a real thrown stone via keyboard, a full end via the solver
 // line, settings/accessibility toggles, and the size sweep.
 import path from 'node:path';
@@ -15,7 +15,7 @@ async function waitPhase(page, phase, timeout = 30000) {
 const { page, errors, goto, shot, close } = await launchGame({ width: 1280, height: 720 });
 try {
   await goto();
-  check('hook version 0.3.0', await page.evaluate(() => window.__curling.version) === '0.3.0');
+  check('hook version 0.4.0', await page.evaluate(() => window.__curling.version) === '0.4.0');
   check('menu over live scene', await page.evaluate(() =>
     window.__curling.state().screen === 'menu'
     && !document.getElementById('menu').classList.contains('hidden')));
@@ -44,6 +44,17 @@ try {
     && window.__curling.state().phase === 'aim'));
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
   for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('w');
+  check('W chooses heavy stone', await page.evaluate(() =>
+    window.__curling.state().weight === 'heavy'
+    && document.getElementById('weight-toggle').textContent.includes('Heavy')));
+  await page.keyboard.press('w');
+  await page.keyboard.press('w');
+  check('W cycles back to standard', await page.evaluate(() =>
+    window.__curling.state().weight === 'standard'));
+  check('system chips live (no sealed chips)', await page.evaluate(() =>
+    document.getElementById('chip-sweep').textContent.includes('Brooms')
+    && !document.getElementById('sealed')));
   const shotState = await page.evaluate(() => window.__curling.state().shot);
   check('keys set aim -6 / power 21', shotState.aim === -6 && shotState.power === 21,
     JSON.stringify(shotState));
@@ -117,6 +128,39 @@ try {
     && document.getElementById('plaque-sub').textContent.includes('Night Floodlit')));
   await page.waitForTimeout(900);
   await shot(path.join(SHOTS, 'end12-1280x720.png'));
+  // M4: frost field end — frost visible in state, live sweeping spends
+  // stamina and carries the stone through the white.
+  await goto('?level=11&unlock=1');
+  check('deep link ?level=11 (The Frost Field, frost band)', await page.evaluate(() => {
+    const st = window.__curling.state();
+    return st.levelIndex === 10 && st.frost === 10 && st.stamina === 6
+      && document.getElementById('chip-frost').textContent.includes('Frost ×10');
+  }));
+  await page.waitForTimeout(700);
+  await shot(path.join(SHOTS, 'end11-1280x720.png'));
+  await page.evaluate(() => {
+    window.__curling.setShot({ aim: -4, power: 25, spin: 1 });
+    window.__curling.release();
+  });
+  await waitPhase(page, 'sliding', 5000);
+  await page.waitForTimeout(1900); // sim t ~= 2.5 at 1.3x animation
+  await page.keyboard.press('s');
+  check('sweep spends stamina, brooms out', await page.evaluate(() => {
+    const st = window.__curling.state();
+    return st.stamina === 5 && st.sweeping;
+  }));
+  await shot(path.join(SHOTS, 'sweeping-1280x720.png'));
+  await page.waitForTimeout(1400); // sim t ~= 4.3
+  await page.keyboard.press('s');
+  await waitPhase(page, 'aim');
+  const swept = await page.evaluate(() => window.__curling.state());
+  check('swept stone carried through frost into the house',
+    swept.stamina === 4 && swept.score.red >= 1, JSON.stringify(swept.score));
+  await goto('?level=12&unlock=1');
+  await page.keyboard.press('w');
+  await page.keyboard.press('w');
+  check('light stone chosen for Last Stone', await page.evaluate(() =>
+    window.__curling.state().weight === 'light'));
   check('no console errors (1280x720)', errors.length === 0, errors.join(' | '));
 } finally {
   await close();

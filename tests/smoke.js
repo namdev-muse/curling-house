@@ -1,4 +1,4 @@
-// The Curling House v0.3.0 — smoke tests for the pure sim.
+// The Curling House v0.4.0 — smoke tests for the pure sim.
 import * as P from '../physics.js';
 
 let passed = 0, failed = 0;
@@ -8,9 +8,9 @@ const check = (name, cond, extra) => {
 };
 const near = (a, b, eps = 0.05) => Math.abs(a - b) <= eps;
 
-check('version 0.3.0', P.VERSION === '0.3.0');
-check('twelve ends (M3)', P.LEVELS.length === 12);
-check('end names', P.LEVELS.map((l) => l.name).join('|') === 'First Ice|The Guard|The Button|Corner Guards|Frozen Fast|The Double|The Split|The Crowd|Lantern Light|The Wick|The Port|Last Stone');
+check('version 0.4.0', P.VERSION === '0.4.0');
+check('twelve ends (M4)', P.LEVELS.length === 12);
+check('end names', P.LEVELS.map((l) => l.name).join('|') === 'First Ice|The Guard|The Button|Corner Guards|Frozen Fast|The Double|The Split|The Crowd|Lantern Light|The Wick|The Frost Field|Last Stone');
 check('targets sawtooth to count-three climaxes',
   P.LEVELS.map((l) => l.target).join('/') === '2/2/2/2/2/3/2/3/2/2/2/3');
 check('three rinks of four ends',
@@ -84,7 +84,25 @@ check('takeout clears the button stone', (() => {
   return y.out || Math.hypot(y.x, y.z - P.TEE) > 1.2;
 })());
 
-// Depth systems bind (defined M1, playable M4): each changes outcome.
+// Depth systems bind in play (M4): each changes outcome, and the
+// last two ends are built so they are required (bot.js certifies).
+check('frost marked on ends II-XII, none on the teaching end',
+  P.LEVELS[0].frost.length === 0 && P.LEVELS.slice(1).every((l) => l.frost.length >= 1));
+check('frost field + last stone carry a frost band',
+  P.LEVELS[10].frost.length === 10 && P.LEVELS[11].frost.length === 10);
+check('sweep stamina is six per end', P.createEnd(0).stamina === 6 && P.SWEEP_STAMINA === 6);
+check('stone starts standard', P.createEnd(0).weight === 'standard');
+check('sweep denial when no stone running',
+  /brooms wait/.test(P.sweepDenial(P.createEnd(0))));
+check('sweep denial when stamina spent',
+  /spent/.test(P.sweepDenial({ ...P.createEnd(0), phase: 'sliding', stamina: 0 }, 3, -Infinity)));
+check('sweep denial while already sweeping',
+  /Already sweeping/.test(P.sweepDenial({ ...P.createEnd(0), phase: 'sliding' }, 3, 4)));
+check('sweep allowed while sliding with stamina',
+  P.sweepDenial({ ...P.createEnd(0), phase: 'sliding' }, 3, 2) === null);
+check('weight tradeoffs named',
+  /dies in the house/.test(P.STONE_WEIGHTS.light.note)
+  && /takeouts/.test(P.STONE_WEIGHTS.heavy.note));
 check('sweeping runs farther and straighter', (() => {
   const plain = P.simulateShot([], { aim: 0, power: 19, spin: 1 }).stones[0];
   const swept = P.simulateShot([], { aim: 0, power: 19, spin: 1 },
