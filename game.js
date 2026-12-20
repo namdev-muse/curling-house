@@ -1,7 +1,10 @@
-// The Curling House v0.3.0 — 3D curling stone puzzle (Three.js 0.160.0).
+// The Curling House v0.4.0 — 3D curling stone puzzle (Three.js 0.160.0).
 // Frozen loch at dawn: granite stones, red/yellow handles, tartan and
 // slate. The sim is pure in physics.js; this file renders it, animates
-// precomputed trajectories and owns input, audio and screens.
+// precomputed trajectories and owns input, audio and screens. M4 binds
+// the depth systems: sweeping re-simulates the running stone from the
+// tap moment (the past trajectory is unchanged), frost patches are
+// painted on the sheet, and stone weight is chosen before each stone.
 import * as THREE from 'three';
 import * as P from './physics.js';
 
@@ -443,7 +446,22 @@ const handleMats = {
   red: new THREE.MeshStandardMaterial({ color: 0xb3312f, roughness: 0.35 }),
   yellow: new THREE.MeshStandardMaterial({ color: 0xe3a81c, roughness: 0.35 }),
 };
-function makeStone(team) {
+// Stone-weight cue: handle tint + stature. Light is pale rose and
+// slight, heavy is oxblood with a brass band and stands taller — the
+// choice is readable from the hack before the stone is thrown.
+const WEIGHT_LOOK = {
+  light: { handle: 0xd96a5e, band: 0xc9cfd2, scaleY: 0.82, grip: 0.9 },
+  standard: { handle: 0xb3312f, band: 0x4c565c, scaleY: 1, grip: 1 },
+  heavy: { handle: 0x6e1f22, band: 0xb98a2e, scaleY: 1.22, grip: 1.12 },
+};
+function weightKeyOf(s) {
+  if (s.weight) return s.weight;
+  if (s.mass && s.mass < 0.9) return 'light';
+  if (s.mass && s.mass > 1.1) return 'heavy';
+  return 'standard';
+}
+function makeStone(team, weightKey = 'standard') {
+  const look = team === 'red' ? WEIGHT_LOOK[weightKey] : null;
   const grp = new THREE.Group();
   const profile = [];
   profile.push(new THREE.Vector2(0.001, 0.012));
@@ -458,12 +476,14 @@ function makeStone(team) {
   grp.add(body);
   const band = new THREE.Mesh(
     new THREE.TorusGeometry(0.188, 0.012, 8, 40),
-    new THREE.MeshStandardMaterial({ color: 0x4c565c, roughness: 0.3, metalness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: look ? look.band : 0x4c565c, roughness: 0.3, metalness: 0.3 }),
   );
   band.rotation.x = Math.PI / 2;
   band.position.y = 0.085;
   grp.add(band);
-  const handleMat = handleMats[team];
+  const handleMat = look
+    ? new THREE.MeshStandardMaterial({ color: look.handle, roughness: 0.35 })
+    : handleMats[team];
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.05, 12), handleMat);
   neck.position.y = 0.175;
   grp.add(neck);
@@ -474,6 +494,8 @@ function makeStone(team) {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), handleMat);
   knob.position.y = 0.205;
   grp.add(knob);
+  if (look) { grp.scale.y = look.scaleY; grip.scale.setScalar(look.grip); }
+  grp.userData.key = team + ':' + (team === 'red' ? weightKey : 'standard');
   return grp;
 }
 const stoneMeshes = new Map();
@@ -482,8 +504,14 @@ function syncStones(stones) {
   for (const s of stones) {
     seen.add(s.id);
     let mesh = stoneMeshes.get(s.id);
+    const key = s.team + ':' + (s.team === 'red' ? weightKeyOf(s) : 'standard');
+    if (mesh && mesh.userData.key !== key) {
+      scene.remove(mesh);
+      stoneMeshes.delete(s.id);
+      mesh = null;
+    }
     if (!mesh) {
-      mesh = makeStone(s.team);
+      mesh = makeStone(s.team, weightKeyOf(s));
       stoneMeshes.set(s.id, mesh);
       scene.add(mesh);
     }
@@ -522,6 +550,112 @@ function updateAimArrow(shot, visible) {
   aimArrow.rotation.y = P.shotAngle(shot.aim);
   aimArrow.position.set(0, 0.05, 0);
 }
+
+// Frost patches: pale rough white that bites. Painted discs with a
+// crystalline speckle and a ragged rim, rebuilt per end from the
+// level data — what you see is exactly the friction zone in the sim.
+const frostGroup = new THREE.Group();
+scene.add(frostGroup);
+const frostTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const rnd = lcg(808);
+  const grad = g.createRadialGradient(128, 128, 30, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(104,146,184,0.96)');
+  grad.addColorStop(0.7, 'rgba(118,158,194,0.93)');
+  grad.addColorStop(0.9, 'rgba(140,178,208,0.65)');
+  grad.addColorStop(1, 'rgba(140,178,208,0)');
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(128, 128, 128, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 900; i++) {
+    const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * 118;
+    const x = 128 + Math.cos(a) * rr, y = 128 + Math.sin(a) * rr;
+    g.strokeStyle = rnd() < 0.45 ? 'rgba(90,125,155,0.65)' : 'rgba(255,255,255,0.95)';
+    g.lineWidth = 1 + rnd() * 1.6;
+    const len = 3 + rnd() * 8, ang = rnd() * Math.PI;
+    g.beginPath();
+    g.moveTo(x - Math.cos(ang) * len, y - Math.sin(ang) * len);
+    g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    g.stroke();
+  }
+  g.strokeStyle = 'rgba(52,86,120,0.8)';
+  g.lineWidth = 5;
+  g.setLineDash([14, 9]);
+  g.beginPath(); g.arc(128, 128, 116, 0, Math.PI * 2); g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+const frostMat = new THREE.MeshStandardMaterial({
+  map: frostTex, transparent: true, roughness: 0.95, depthWrite: false,
+  emissive: 0x1c3044, emissiveIntensity: 0.55,
+  polygonOffset: true, polygonOffsetFactor: -2,
+});
+let frostCount = 0;
+function syncFrost(level) {
+  while (frostGroup.children.length) {
+    const child = frostGroup.children.pop();
+    frostGroup.remove(child);
+    child.geometry.dispose();
+  }
+  frostCount = level.frost.length;
+  for (const f of level.frost) {
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(f.r, 36), frostMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.rotation.z = (f.x * 7 + f.z * 3) % Math.PI;
+    disc.position.set(f.x, 0.012, f.z);
+    disc.receiveShadow = true;
+    frostGroup.add(disc);
+  }
+}
+
+// The broom: appears ahead of the running stone while sweeping,
+// scrubbing side to side over a polished sheen. Authored for this
+// sheet — ash handle, tartan-bound brush head.
+const broom = new THREE.Group();
+{
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022, 0.026, 1.7, 8),
+    new THREE.MeshStandardMaterial({ color: 0x9a7a52, roughness: 0.8 }),
+  );
+  handle.position.set(0, 0.62, -0.42);
+  handle.rotation.x = 0.62;
+  handle.castShadow = true;
+  broom.add(handle);
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.62, 0.07, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x274434, roughness: 0.7 }),
+  );
+  head.position.y = 0.09;
+  head.castShadow = true;
+  broom.add(head);
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.63, 0.025, 0.17),
+    new THREE.MeshStandardMaterial({ color: 0x8f2723, roughness: 0.7 }),
+  );
+  stripe.position.y = 0.135;
+  broom.add(stripe);
+  const bristleMat = new THREE.MeshStandardMaterial({ color: 0xd8c49a, roughness: 1 });
+  for (let i = 0; i < 9; i++) {
+    const bristle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.13), bristleMat);
+    bristle.position.set(-0.27 + i * 0.0675, 0.035, 0);
+    broom.add(bristle);
+  }
+  broom.scale.setScalar(1.65);
+  broom.visible = false;
+  scene.add(broom);
+}
+const sheen = new THREE.Mesh(
+  new THREE.CircleGeometry(0.55, 28),
+  new THREE.MeshBasicMaterial({
+    color: 0xdff2ff, transparent: true, opacity: 0.5,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }),
+);
+sheen.rotation.x = -Math.PI / 2;
+sheen.position.y = 0.02;
+sheen.visible = false;
+scene.add(sheen);
 
 // Ice-spray particles (pooled points).
 const PARTICLES = 420;
@@ -612,6 +746,21 @@ const sfx = {
     src.start(); src.stop(ctx.currentTime + 0.16);
     tone(1250 + force * 300, 0.09, 'sine', v * 0.35);
   },
+  sweep: () => {
+    if (!settings.sound) return;
+    const { ctx, master, noiseBuf } = ensureAudio();
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(700, ctx.currentTime);
+    bp.frequency.exponentialRampToValueAtTime(2100, ctx.currentTime + 0.32);
+    bp.frequency.exponentialRampToValueAtTime(800, ctx.currentTime + 0.7);
+    const gn = ctx.createGain();
+    gn.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gn.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 0.14);
+    gn.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.75);
+    src.connect(bp).connect(gn).connect(master);
+    src.start(); src.stop(ctx.currentTime + 0.8);
+  },
   chime: () => { [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.5, 'sine', 0.14, i * 0.11)); },
   low: () => { tone(392, 0.4, 'sine', 0.12); tone(330, 0.55, 'sine', 0.12, 0.14); },
 };
@@ -668,6 +817,23 @@ function refreshHUD() {
   $('power-read').textContent = `${end.shot.power} · ${weightName(end.shot.power)}`;
   $('curl-toggle').textContent = end.shot.spin > 0 ? '↻ In-turn' : '↺ Out-turn';
   $('release').disabled = end.phase !== 'aim';
+  const staminaPips = $('plaque-stamina-pips');
+  staminaPips.innerHTML = '';
+  for (let i = 0; i < P.SWEEP_STAMINA; i++) {
+    const pip = document.createElement('span');
+    pip.className = 'broom-pip' + (i < end.stamina ? '' : ' spent');
+    staminaPips.appendChild(pip);
+  }
+  const weightBtn = $('weight-toggle');
+  weightBtn.textContent = P.STONE_WEIGHTS[end.weight].label.replace(' stone', '') + ' stone';
+  weightBtn.className = 'ctl-btn wide weight-' + end.weight;
+  weightBtn.title = P.STONE_WEIGHTS[end.weight].note + ' (W to change)';
+  $('sweep').disabled = !(screen === 'playing' && end.phase === 'sliding' && end.stamina > 0);
+  $('chip-sweep').textContent = `Brooms ×${end.stamina} — S while sliding`;
+  $('chip-frost').textContent = frostCount
+    ? `Frost ×${frostCount} — white patches bite`
+    : 'No frost on this sheet';
+  $('chip-weight').textContent = `${P.STONE_WEIGHTS[end.weight].label} — ${P.STONE_WEIGHTS[end.weight].note}`;
   updateAimArrow(end.shot, screen === 'playing' && end.phase === 'aim' && !overlay);
 }
 function showScreen(name) {
@@ -720,10 +886,13 @@ function buildEndCards() {
 function startEnd(i) {
   end = P.createEnd(i);
   applyRink(P.LEVELS[i].district);
+  syncFrost(P.LEVELS[i]);
   anim = null;
+  broom.visible = false;
+  sheen.visible = false;
   camPos.set(0, 5.4, -7.0);
   camLook.set(0, 0.1, 9.0);
-  syncStones([...end.stones, { id: 'r0', team: 'red', x: 0, z: 0, out: false }]);
+  syncStones([...end.stones, { id: 'r0', team: 'red', x: 0, z: 0, out: false, weight: end.weight }]);
   showOverlay(null);
   showScreen('playing');
 }
@@ -746,20 +915,64 @@ function toggleCurl() {
   end.shot = { ...end.shot, spin: -end.shot.spin };
   sfx.tick(); refreshHUD();
 }
+const WEIGHT_ORDER = ['light', 'standard', 'heavy'];
+function cycleWeight() {
+  if (screen !== 'playing' || overlay) return;
+  if (end.phase !== 'aim') return deny('The stone is chosen before the release — this one is away.');
+  end.weight = WEIGHT_ORDER[(WEIGHT_ORDER.indexOf(end.weight) + 1) % WEIGHT_ORDER.length];
+  syncStones([...end.stones, {
+    id: 'r' + end.thrown, team: 'red', x: 0, z: 0, out: false, weight: end.weight,
+  }]);
+  tone(240 + WEIGHT_ORDER.indexOf(end.weight) * 90, 0.09, 'triangle', 0.09);
+  toast(`${P.STONE_WEIGHTS[end.weight].label} — ${P.STONE_WEIGHTS[end.weight].note}.`);
+  refreshHUD();
+}
 function release() {
   if (screen !== 'playing' || overlay) return;
   const denial = P.releaseDenial(end);
   if (denial) return deny(denial);
   ensureAudio();
-  const result = P.simulateShot(end.stones, end.shot);
+  const level = P.LEVELS[end.levelIndex];
+  const result = P.simulateShot(end.stones, end.shot,
+    { weight: end.weight, frost: level.frost, sweepTimes: [] });
   end.phase = 'sliding';
-  anim = { result, t: 0, fired: 0 };
+  anim = {
+    result, t: 0, fired: 0,
+    baseStones: end.stones, shot: { ...end.shot }, weight: end.weight,
+    sweepTimes: [], sweepingUntil: -Infinity,
+  };
   sfx.release();
+  refreshHUD();
+}
+// Sweeping binds live: a tap spends stamina and re-simulates the
+// running stone with the sweep starting now. The trajectory before
+// the tap is identical, so the stone never jumps — it only runs
+// farther and straighter from here.
+function sweep() {
+  if (screen !== 'playing' || overlay) return;
+  const denial = P.sweepDenial(end, anim ? anim.t : 0, anim ? anim.sweepingUntil : -Infinity);
+  if (denial) return deny(denial);
+  if (!anim || anim.t >= anim.result.duration - 0.2) {
+    return deny('The stone has settled — sweeping now changes nothing.');
+  }
+  ensureAudio();
+  end.stamina -= 1;
+  anim.sweepTimes.push(anim.t);
+  anim.sweepingUntil = anim.t + P.SWEEP_TIME;
+  anim.result = P.simulateShot(anim.baseStones, anim.shot, {
+    weight: anim.weight,
+    frost: P.LEVELS[end.levelIndex].frost,
+    sweepTimes: anim.sweepTimes,
+  });
+  anim.fired = anim.result.events.filter((e) => e.t <= anim.t).length;
+  sfx.sweep();
   refreshHUD();
 }
 function finishSlide() {
   const { result } = anim;
   anim = null;
+  broom.visible = false;
+  sheen.visible = false;
   setSlideSound(0);
   end.stones = result.stones;
   end.thrown += 1;
@@ -771,7 +984,7 @@ function finishSlide() {
     end.phase = 'aim';
     end.shot = { ...P.DEFAULT_SHOT };
     syncStones([...end.stones, {
-      id: 'r' + end.thrown, team: 'red', x: 0, z: 0, out: false,
+      id: 'r' + end.thrown, team: 'red', x: 0, z: 0, out: false, weight: end.weight,
     }]);
     const score = result.score;
     toast(score.red > 0
@@ -823,6 +1036,8 @@ $('power-down').addEventListener('click', () => adjustPower(-1));
 $('power-up').addEventListener('click', () => adjustPower(1));
 $('curl-toggle').addEventListener('click', toggleCurl);
 $('release').addEventListener('click', release);
+$('weight-toggle').addEventListener('click', cycleWeight);
+$('sweep').addEventListener('click', sweep);
 $('btn-restart').addEventListener('click', () => startEnd(end.levelIndex));
 $('btn-menu').addEventListener('click', () => { showOverlay(null); showScreen('menu'); });
 $('btn-pause').addEventListener('click', () => { end.paused = true; showOverlay('pause'); });
@@ -869,7 +1084,9 @@ addEventListener('keydown', (e) => {
     settings.sound = !settings.sound; persistSettings(); syncSettingsUI();
     toast(settings.sound ? 'Sound on.' : 'Muted.');
   } else if (k === 's' || k === 'S') {
-    if (screen === 'playing') deny('The brooms stay racked — sweeping is sealed for later ends.');
+    sweep();
+  } else if (k === 'w' || k === 'W') {
+    cycleWeight();
   }
 });
 addEventListener('pointerdown', () => ensureAudio(), { once: true });
@@ -936,6 +1153,18 @@ function loop(now) {
       const speed = Math.hypot(shooter.x - prevShooter.x, shooter.z - prevShooter.z) / (3 * P.DT);
       setSlideSound(shooter.out ? 0 : speed);
       if (speed > 1.6 && !shooter.out) spray(shooter.x, shooter.z, 2, speed / 5);
+      const sweeping = anim.t < anim.sweepingUntil && !shooter.out;
+      broom.visible = sweeping;
+      sheen.visible = sweeping;
+      if (sweeping) {
+        broom.position.set(
+          shooter.x + Math.sin(elapsed * 17) * 0.3, 0, shooter.z + 0.62);
+        broom.rotation.y = Math.sin(elapsed * 17) * 0.22;
+        sheen.position.set(shooter.x, 0.02, shooter.z + 0.45);
+        sheen.scale.set(1, 1.9, 1);
+        spray(shooter.x, shooter.z + 0.55, 3, 0.8);
+        if ((anim.t * 60 | 0) % 12 === 0) refreshHUD();
+      }
       const spinDir = result.shot.spin;
       const mesh = stoneMeshes.get(shooter.id);
       if (mesh) mesh.rotation.y -= spinDir * dt * (0.4 + speed * 0.22);
@@ -971,7 +1200,8 @@ if (startLevel !== null && P.LEVELS[+startLevel - 1]) {
   startEnd(+startLevel - 1);
 } else {
   end = P.createEnd(0);
-  syncStones([...end.stones, { id: 'r0', team: 'red', x: 0, z: 0, out: false }]);
+  syncFrost(P.LEVELS[0]);
+  syncStones([...end.stones, { id: 'r0', team: 'red', x: 0, z: 0, out: false, weight: end.weight }]);
   showScreen('menu');
 }
 requestAnimationFrame(loop);
@@ -985,6 +1215,10 @@ window.__curling = {
     paused: end.paused,
     thrown: end.thrown,
     shot: { ...end.shot },
+    weight: end.weight,
+    stamina: end.stamina,
+    frost: frostCount,
+    sweeping: !!(anim && anim.t < anim.sweepingUntil),
     stones: end.stones.map((s) => ({ ...s })),
     score: P.scoreStones(end.stones),
     settings: { ...settings },
@@ -993,7 +1227,8 @@ window.__curling = {
   startEnd: (i) => startEnd(i),
   setShot: (shot) => { end.shot = P.clampShot({ ...end.shot, ...shot }); refreshHUD(); },
   release: () => release(),
-  adjustAim, adjustPower, toggleCurl,
+  adjustAim, adjustPower, toggleCurl, sweep, cycleWeight,
+  setWeight: (w) => { if (P.STONE_WEIGHTS[w]) { end.weight = w; refreshHUD(); } },
   showOverlay: (name) => showOverlay(name),
   levels: P.LEVELS,
 };

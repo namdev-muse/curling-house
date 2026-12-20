@@ -1,5 +1,5 @@
 {
-  "description": "The Curling House — a 3D curling stone puzzle on a frozen loch at dawn. Aim, weight and curl: draw around guards, take out the shot stone, and count two.",
+  "description": "The Curling House \u2014 a 3D curling stone puzzle on a frozen loch at dawn. Aim, weight and curl, sweep the running stone, read the frost, choose your stone \u2014 and count two.",
   "devDependencies": {
     "playwright-core": "^1.49.0"
   },
@@ -16,5 +16,5 @@
     "test": "node tests/smoke.js && node tests/bot.js && node tests/tail-check.js"
   },
   "type": "module",
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

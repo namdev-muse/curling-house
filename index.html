@@ -6,7 +6,7 @@
 <title>The Curling House — stones on the dawn loch</title>
 <meta name="description" content="A 3D curling stone puzzle on a frozen loch at dawn. Aim, weight and curl: draw around guards, take out the shot stone, and count two.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=0.3.0">
+<link rel="stylesheet" href="style.css?v=0.4.0">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -20,12 +20,13 @@
     <div id="plaque-end">End I · First Ice</div>
     <div id="plaque-sub">Count <b id="plaque-target">2</b> to take the end</div>
     <div id="plaque-stones" aria-label="stones remaining"></div>
+    <div id="plaque-stamina"><span id="plaque-stamina-label">Brooms</span><span id="plaque-stamina-pips" aria-label="sweep stamina"></span></div>
     <div id="plaque-score">Red <b id="score-red">0</b> — <b id="score-yellow">0</b> Yellow</div>
   </div>
-  <div id="sealed" aria-label="sealed systems">
-    <span class="sealed-chip" title="Sealed — the brooms come out in later ends">? Sweeping</span>
-    <span class="sealed-chip" title="Sealed — frost patches bite in later ends">? Frost</span>
-    <span class="sealed-chip" title="Sealed — choose your stone weight in later ends">? Stone weight</span>
+  <div id="systems" aria-label="depth systems">
+    <span class="system-chip" id="chip-sweep">Brooms ×6 — S while sliding</span>
+    <span class="system-chip" id="chip-frost">Frost — white patches bite</span>
+    <span class="system-chip" id="chip-weight">Standard stone — the honest all-rounder</span>
   </div>
   <div id="hint"></div>
   <div id="toast" class="hidden" role="status"></div>
@@ -38,7 +39,7 @@
       <button id="aim-right" class="ctl-btn" aria-label="aim right">▶</button>
     </div>
     <div class="ctl-group">
-      <span class="ctl-label">Weight</span>
+      <span class="ctl-label">Throw</span>
       <button id="power-down" class="ctl-btn" aria-label="less weight">−</button>
       <span id="power-read" class="ctl-read">12 · Guard</span>
       <button id="power-up" class="ctl-btn" aria-label="more weight">+</button>
@@ -47,7 +48,12 @@
       <span class="ctl-label">Curl</span>
       <button id="curl-toggle" class="ctl-btn wide">↻ In-turn</button>
     </div>
+    <div class="ctl-group">
+      <span class="ctl-label">Stone</span>
+      <button id="weight-toggle" class="ctl-btn wide weight-standard" title="Stone weight (W)">Standard stone</button>
+    </div>
     <button id="release">Release&nbsp;␣</button>
+    <button id="sweep" class="ctl-btn wide" title="Sweep the running stone (S)" disabled>Sweep&nbsp;S</button>
     <div class="ctl-group small">
       <button id="btn-restart" class="ctl-btn" title="Restart end (R)">⟲</button>
       <button id="btn-pause" class="ctl-btn" title="Pause (P)">❚❚</button>
@@ -62,13 +68,14 @@
     <div id="menu-kicker">The Dawn Loch · est. first frost</div>
     <h1 id="menu-title">The Curling<br>House</h1>
     <p id="menu-sub">Twelve ends on three rinks, dawn to floodlit night. Aim, weight
-      and curl — draw around the guard, shift the shot stone, count two.</p>
+      and curl — then sweep the running stone, read the frost, and
+      choose your stone before every release.</p>
     <div id="end-cards"></div>
     <div id="menu-actions">
       <button id="btn-how" class="menu-btn">How to throw</button>
       <button id="btn-settings" class="menu-btn">Settings</button>
     </div>
-    <div id="menu-keys">←/→ aim · ↑/↓ weight · C curl · Space release · R restart · P pause · M mute</div>
+    <div id="menu-keys">←/→ aim · ↑/↓ throw · C curl · W stone · Space release · S sweep · R restart · P pause · M mute</div>
   </div>
 </div>
 
@@ -85,8 +92,18 @@
     <p>Guards sit in front of the house to block the road — curl around
       them, or throw takeout weight and shift them. A stone that stops
       short of the red hog line is taken off; one through the back is gone.</p>
-    <p class="sealed-note">Brooms, frost patches and stone weights are
-      sealed for now — they bind in later ends.</p>
+    <p><b>Sweep (S)</b> while a stone runs: the brooms polish the ice
+      ahead of it, so it runs farther and straighter. Six sweeps of
+      stamina an end — spend them where they matter. Sweeping a stone
+      that has settled, or with spent sweepers, is refused by name.</p>
+    <p><b>Frost</b> is the pale rough white on the sheet: stones die
+      in it and curl bites harder. Curl around it, throw through it
+      firm, or sweep across it.</p>
+    <p><b>Stone weight (W)</b> is chosen before each release. The
+      light stone (pale handle) floats, curls late and dies in the
+      house; the heavy stone (oxblood, brass band) runs long and
+      drives through takeouts. The last two ends cannot be taken
+      without the brooms, the frost and the right stone.</p>
     <button id="how-close" class="menu-btn primary">Back to the ice</button>
   </div>
 </div>
@@ -139,6 +156,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.3.0"></script>
+<script type="module" src="game.js?v=0.4.0"></script>
 </body>
 </html>

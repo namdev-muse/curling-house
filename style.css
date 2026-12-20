@@ -1,4 +1,4 @@
-/* The Curling House v0.3.0 — tartan, slate, pine and parchment UI kit.
+/* The Curling House v0.4.0 — tartan, slate, pine and parchment UI kit.
    Custom-authored for this game: deep-green tartan weave, slate
    plaques with brass pins, parchment cards, red/yellow stone handles. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,11 +50,34 @@ button:focus-visible { outline: 3px solid #e8b64c; outline-offset: 2px; }
 #plaque-score { font-size: 15px; color: #d8e2e6; }
 #plaque-score b { color: #fff; }
 
-#sealed { position: absolute; top: 18px; right: 18px; display: flex; flex-direction: column; gap: 7px; align-items: flex-end; }
-.sealed-chip {
-  background: rgba(29,41,51,.82); border: 1px dashed #7d8b91; color: #aebec4;
-  border-radius: 999px; padding: 5px 13px; font-size: 13.5px; letter-spacing: .05em;
+#systems { position: absolute; top: 18px; right: 18px; display: flex; flex-direction: column; gap: 7px; align-items: flex-end; }
+.system-chip {
+  background: rgba(29,41,51,.85); border: 1.5px solid rgba(232,182,76,.45); color: #e8dfc8;
+  border-radius: 999px; padding: 5px 13px; font-size: 13.5px; letter-spacing: .04em;
+  box-shadow: 0 6px 18px rgba(0,0,0,.4);
 }
+#plaque-stamina { display: flex; align-items: center; gap: 8px; margin: 2px 0 7px; }
+#plaque-stamina-label {
+  font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: #9fb4bc;
+}
+#plaque-stamina-pips { display: flex; gap: 5px; }
+.broom-pip {
+  width: 20px; height: 9px; border-radius: 3px; position: relative;
+  background: linear-gradient(180deg, #d8c49a 55%, #274434 56%);
+  box-shadow: 0 2px 4px rgba(0,0,0,.45);
+}
+.broom-pip::before {
+  content: ""; position: absolute; left: 50%; top: -7px; width: 3px; height: 8px;
+  background: #9a7a52; transform: translateX(-50%) rotate(18deg); border-radius: 2px;
+}
+.broom-pip.spent { opacity: .25; filter: grayscale(.8); }
+#sweep {
+  background: linear-gradient(180deg, #8a6a3b, #5f4726); border-color: #3d2c15;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 0 #3d2c15; font-weight: 700;
+}
+#sweep:disabled { filter: grayscale(.65) brightness(.7); cursor: default; transform: none; }
+#weight-toggle.weight-light { background: linear-gradient(180deg, #a85a4e, #7c3f35); border-color: #542a23; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 0 #542a23; }
+#weight-toggle.weight-heavy { background: linear-gradient(180deg, #5c2326, #3d1518); border-color: #b98a2e; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 4px 0 #24100f; }
 
 #hint {
   position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%);
@@ -192,7 +215,6 @@ button:focus-visible { outline: 3px solid #e8b64c; outline-offset: 2px; }
 .card h2 { font-size: 32px; margin: 4px 0 12px; color: #40291f; }
 .card p { font-size: 16.5px; line-height: 1.5; margin-bottom: 12px; }
 .card .menu-btn { display: block; width: 100%; margin-top: 10px; }
-.sealed-note { font-style: italic; color: #6b5d3f; }
 .set-row {
   display: flex; align-items: center; gap: 9px; font-size: 16.5px;
   padding: 10px 0; border-bottom: 1px solid rgba(169,141,85,.4);
@@ -213,7 +235,7 @@ button:focus-visible { outline: 3px solid #e8b64c; outline-offset: 2px; }
   #menu { justify-content: center; padding-left: 20px; }
   #plaque { min-width: 0; padding: 10px 14px; }
   #plaque-end { font-size: 17px; }
-  #sealed { display: none; }
+  #systems { display: none; }
   #hint { bottom: 168px; font-size: 15px; }
   .ctl-label { display: none; }
   .ctl-read { min-width: 64px; font-size: 14.5px; }

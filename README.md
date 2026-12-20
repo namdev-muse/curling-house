@@ -12,6 +12,8 @@ the shot stone, and count two.
 ![Aiming down the sheet](docs/screenshots/gameplay-1280x720.png)
 ![A stone running for the house](docs/screenshots/sliding-1280x720.png)
 ![Last Stone under the floodlights](docs/screenshots/end12-1280x720.png)
+![The Frost Field — frost band before the house](docs/screenshots/end11-1280x720.png)
+![Sweeping a stone through the frost](docs/screenshots/sweeping-1280x720.png)
 
 ## How it plays
 
@@ -28,15 +30,20 @@ the shot stone, and count two.
 - Guards block the straight road — curl around them or throw takeout
   weight. Stones stopping short of the hog line are taken off; stones
   through the back are gone. Denied releases are named and free.
+- **Sweep (S)** while a stone runs: the brooms polish the ice ahead
+  of it and it runs farther and straighter. Six sweeps of stamina an
+  end; refused sweeps (settled stone, spent sweepers) are named and
+  free.
+- **Frost** is the pale rough white on the sheet — stones die in it.
+  Curl around it, throw through it firm, or sweep across it.
+- **Stone weight (W)** before each release: the light stone (pale
+  handle) floats, curls late and dies in the house; the heavy stone
+  (oxblood, brass band) runs long and drives through takeouts.
 - **R** restarts the end, **P** pauses, **M** mutes. On-screen buttons
   mirror every key. Settings cover screen shake, reduce-flashing,
   sound and volume.
-- Sealed for later ends (visible as "?" chips): sweeping with limited
-  stamina, frost patches that bite, and light/heavy stone choice. The
-  systems already live in the deterministic sim and are unit-tested;
-  they bind in play in a later milestone.
 
-## Ends (v0.3.0) — twelve ends, three rinks
+## Ends (v0.4.0) — twelve ends, three rinks, depth systems live
 
 **The Dawn Loch** (I–IV)
 
@@ -56,13 +63,20 @@ the shot stone, and count two.
 
 9. **Lantern Light** — one guard, one counter; settle in under the lamps.
 10. **The Wick** — a yellow short of the house; wick off it or curl past.
-11. **The Port** — thread the narrow gap between two guards.
-12. **Last Stone** — count three to take the house before the lamps go out.
+11. **The Frost Field** — frost chokes the whole road; sweep twice
+    a stone (the full stamina budget) or take the heavy stone.
+12. **Last Stone** — count three through the frost: the light stone,
+    swept across the white, floats in and dies in the house.
 
-Every end's target is certified reachable by a solver search over
-legal discrete shots (tests only — never shown in game). No-input,
-always-straight and always-max-weight bots score below target on every
-end; seeded random shots reach the target under 8% of the time.
+Ends I–X are certified reachable by a restricted solver search over
+legal discrete shots (standard stone, no sweeping, frost biting;
+tests only — never shown in game). Ends XI–XII are certified the
+other way: the restricted solver cannot take them even with a wide
+beam, and a legal system witness line (sweeping / stone-weight
+choice, within the stamina budget) counts the target. No-input,
+always-straight, always-max-weight, always-heavy, always-light and
+sweep-spam bots score below target on every end; seeded random shots
+(random stone weight included) reach the target under 8% of the time.
 
 ## Tech
 

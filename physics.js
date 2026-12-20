@@ -1,4 +1,4 @@
-// The Curling House v0.3.0 — deterministic pure simulation.
+// The Curling House v0.4.0 — deterministic pure simulation.
 // No DOM, no canvas, no Math.random: the same shot always slides the
 // same way, so pars/targets are solver-certified in tests and the
 // browser only animates the precomputed trajectory.
@@ -7,11 +7,12 @@
 // button (house centre) at z=TEE, x across the sheet. The player
 // throws red-handled stones; preplaced opponent stones are yellow.
 //
-// Depth systems (sweeping / frost patches / stone weight) are defined
-// and unit-tested here from M1 and bind in play at M4 — the UI shows
-// them as sealed "?" chips until then.
+// Depth systems bind in play from M4: sweeping (tap S while sliding,
+// stamina per end), frost patches (marked zones that bite) and stone
+// weight (light/standard/heavy before each stone) interact — the last
+// two ends cannot be taken without them (certified in tests/bot.js).
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export const TEE = 20;            // z of the button
 export const HOUSE_R = 1.9;       // outer ring radius
@@ -33,27 +34,27 @@ export const STONES_PER_END = 3;
 export function shotSpeed(power) { return 4.3 + power * 0.065; }
 export function shotAngle(aim) { return aim * AIM_STEP_DEG * Math.PI / 180; }
 
-// Stone-weight system (M4): mass changes friction and collision transfer.
+// Stone-weight system: mass changes friction and collision transfer.
 export const STONE_WEIGHTS = {
-  light: { mass: 0.8, label: 'Light stone' },
-  standard: { mass: 1.0, label: 'Standard stone' },
-  heavy: { mass: 1.25, label: 'Heavy stone' },
+  light: { mass: 0.72, label: 'Light stone', note: 'floats, curls late, dies in the house' },
+  standard: { mass: 1.0, label: 'Standard stone', note: 'the honest all-rounder' },
+  heavy: { mass: 1.38, label: 'Heavy stone', note: 'runs long, drives through takeouts' },
 };
 
-// Sweeping system (M4): each tap spends stamina and, for SWEEP_TIME
+// Sweeping system: each tap spends stamina and, for SWEEP_TIME
 // seconds, cuts friction and curl — the stone runs farther, straighter.
 export const SWEEP_STAMINA = 6;
-export const SWEEP_TIME = 0.9;
-export const SWEEP_FRICTION_MUL = 0.55;
-export const SWEEP_CURL_MUL = 0.45;
+export const SWEEP_TIME = 1.25;
+export const SWEEP_FRICTION_MUL = 0.42;
+export const SWEEP_CURL_MUL = 0.35;
 
-// Frost patches (M4): marked ice zones that bite — friction rises inside.
-export const FROST_FRICTION_MUL = 1.9;
+// Frost patches: marked ice zones that bite — friction rises inside.
+export const FROST_FRICTION_MUL = 1.75;
 
 // --- Ends -------------------------------------------------------------
 // opp: preplaced yellow stones {x, z}. target: player points to win
-// the end. frost: patches (sealed until M4, listed so M4 binds data,
-// not new code paths). hint teaches at first contact.
+// the end. frost: marked patches that bite (visible in world). hint
+// teaches at first contact — one system at a time, then combined.
 export const LEVELS = [
   {
     name: 'First Ice', district: 'The Dawn Loch',
@@ -67,7 +68,7 @@ export const LEVELS = [
     target: 2,
     opp: [{ x: 0, z: 15.6 }, { x: -0.45, z: TEE + 0.35 }],
     frost: [{ x: 1.15, z: 17.6, r: 0.85 }],
-    hint: 'A centre guard blocks the straight road. Curl around it — or take it out and follow through.',
+    hint: 'A centre guard blocks the road and white frost bites on the right. Curl left of both — or take the guard out.',
   },
   {
     name: 'The Button', district: 'The Dawn Loch',
@@ -79,16 +80,16 @@ export const LEVELS = [
   {
     name: 'Corner Guards', district: 'The Dawn Loch',
     target: 2,
-    opp: [{ x: -1.05, z: 16.0 }, { x: 1.05, z: 16.0 }, { x: 0.55, z: TEE + 0.55 }],
-    frost: [{ x: 0, z: 17.4, r: 0.7 }],
-    hint: 'Corner guards watch the wings, not the middle. Take the open road — count two, chase three.',
+    opp: [{ x: -1.05, z: 16.0 }, { x: 1.05, z: 16.0 }, { x: 0.35, z: TEE + 0.35 }],
+    frost: [{ x: 0, z: 17.4, r: 0.7 }, { x: 0.65, z: 18.7, r: 0.8 }],
+    hint: 'Corner guards watch the wings; frost guards the middle road. Draw true weight past the white — count two, chase three.',
   },
   {
     name: 'Frozen Fast', district: 'Pine Hollow',
     target: 2,
     opp: [{ x: 0.1, z: TEE - 0.35 }, { x: 0.1, z: TEE + 0.03 }, { x: -0.8, z: 15.9 }],
     frost: [{ x: 1.2, z: 17.8, r: 0.8 }],
-    hint: 'Two yellows frozen nose-to-tail on the button. Strike the front stone square and drive the pair apart.',
+    hint: 'Two yellows frozen nose-to-tail. Take the heavy stone (W) and strike the front stone square to drive the pair apart.',
   },
   {
     name: 'The Double', district: 'Pine Hollow',
@@ -102,7 +103,7 @@ export const LEVELS = [
     target: 2,
     opp: [{ x: 0, z: 15.8 }, { x: -0.85, z: TEE + 0.3 }, { x: 0.85, z: TEE + 0.3 }],
     frost: [{ x: 0, z: 18.0, r: 0.75 }],
-    hint: 'The counters are split wide behind a centre guard. The middle of the house is empty — own it.',
+    hint: 'Counters split wide, frost on the centre road. Sweep (S) a draw through the white, or curl around it.',
   },
   {
     name: 'The Crowd', district: 'Pine Hollow',
@@ -126,18 +127,24 @@ export const LEVELS = [
     hint: 'A yellow stands short of the house, left of the road. Wick off it — or curl past and take the button.',
   },
   {
-    name: 'The Port', district: 'Night Floodlit',
+    // M4 system end: frost chokes the whole road — a plain stone dies
+    // in the white. Sweeping twice per stone (the full stamina budget)
+    // or the heavy stone carries through; restricted solver fails.
+    name: 'The Frost Field', district: 'Night Floodlit',
     target: 2,
-    opp: [{ x: -0.55, z: 15.7 }, { x: 0.55, z: 15.7 }, { x: 0, z: TEE + 0.2 }, { x: -0.85, z: TEE + 0.7 }],
-    frost: [{ x: 0, z: 17.8, r: 0.8 }],
-    hint: 'Two guards leave a narrow port on the centre line. Thread it with draw weight, or smash the gate open.',
+    opp: [{ x: -0.5, z: TEE - 0.4 }, { x: 0.55, z: TEE + 0.1 }],
+    frost: [{ x: -1.6, z: 16.9, r: 1.0 }, { x: -0.8, z: 16.9, r: 1.0 }, { x: 0, z: 16.9, r: 1.0 }, { x: 0.8, z: 16.9, r: 1.0 }, { x: 1.6, z: 16.9, r: 1.0 }, { x: -1.6, z: 18.5, r: 1.0 }, { x: -0.8, z: 18.5, r: 1.0 }, { x: 0, z: 18.5, r: 1.0 }, { x: 0.8, z: 18.5, r: 1.0 }, { x: 1.6, z: 18.5, r: 1.0 }],
+    hint: 'Frost chokes the whole road — a plain draw dies in the white. Sweep twice (S) as it crosses, or take the heavy stone.',
   },
   {
+    // M4 system climax: frost band before wide counters — the light
+    // stone, swept across the white, floats in and dies in the house
+    // where standard dies short and heavy runs through.
     name: 'Last Stone', district: 'Night Floodlit',
     target: 3,
-    opp: [{ x: 0.3, z: 15.8 }, { x: -0.15, z: TEE - 0.2 }, { x: 0.7, z: TEE + 0.55 }],
-    frost: [{ x: -1.2, z: 18.0, r: 0.8 }, { x: 1.2, z: 17.4, r: 0.75 }],
-    hint: 'Count three to take the house. Shift the shot stone, then draw two more before the lamps go out.',
+    opp: [{ x: 0.3, z: 15.8 }, { x: -0.9, z: TEE - 0.2 }, { x: 0.9, z: TEE - 0.2 }],
+    frost: [{ x: -1.6, z: 17.2, r: 0.9 }, { x: -0.8, z: 17.2, r: 0.9 }, { x: 0, z: 17.2, r: 0.9 }, { x: 0.8, z: 17.2, r: 0.9 }, { x: 1.6, z: 17.2, r: 0.9 }, { x: -1.6, z: 18.6, r: 0.9 }, { x: -0.8, z: 18.6, r: 0.9 }, { x: 0, z: 18.6, r: 0.9 }, { x: 0.8, z: 18.6, r: 0.9 }, { x: 1.6, z: 18.6, r: 0.9 }],
+    hint: 'Count three through the frost. The light stone (W) floats and dies in the house — sweep it across the white.',
   },
 ];
 
@@ -154,6 +161,7 @@ export function createEnd(levelIndex) {
     phase: 'aim', // aim | sliding | done
     paused: false,
     stamina: SWEEP_STAMINA,
+    weight: 'standard',
   };
 }
 
@@ -172,6 +180,16 @@ export function releaseDenial(state) {
   if (state.phase === 'done' || state.thrown >= STONES_PER_END) {
     return 'The end is scored. Press R to throw it again.';
   }
+  return null;
+}
+
+// Named, free sweep denials — a refused sweep spends no stamina.
+// sweepingUntil is sim-time; now is the running stone's sim-time.
+export function sweepDenial(state, now = 0, sweepingUntil = -Infinity) {
+  if (state.paused) return 'Paused — the loch holds its breath. Press P to resume.';
+  if (state.phase !== 'sliding') return 'No stone running — the brooms wait for a release.';
+  if (now < sweepingUntil) return 'Already sweeping — let the brooms work.';
+  if (state.stamina <= 0) return 'The sweepers are spent — no stamina left this end.';
   return null;
 }
 
@@ -201,7 +219,7 @@ export function rankFor(points, target, stones) {
 
 // --- Shot simulation ----------------------------------------------------
 // opts: { weight: 'light'|'standard'|'heavy', sweepTimes: [seconds],
-//         frost: [{x,z,r}] } — depth systems, sealed in play until M4.
+//         frost: [{x,z,r}] } — depth systems, live in play from M4.
 // Returns { frames, events, stones, score, duration } where frames are
 // per-step snapshots [{t, stones:[{id,x,z,out}]}], events carry stone
 // clacks / exits for sound and particles. Input stones are not mutated.
@@ -227,7 +245,7 @@ export function simulateShot(stonesIn, shotIn, opts = {}) {
   const dt = opts.dt || DT;
   const snapshot = () => { if (!record) return; frames.push({
     t,
-    stones: bodies.map((b) => ({ id: b.id, team: b.team, x: b.x, z: b.z, out: b.out })),
+    stones: bodies.map((b) => ({ id: b.id, team: b.team, x: b.x, z: b.z, mass: b.mass, out: b.out })),
   }); };
   snapshot();
   for (let step = 0; step < 20 / dt; step++) {
@@ -320,29 +338,43 @@ function layoutValue(stones) {
 
 // Solver (tests only — never shown to the player): beam search over
 // legal discrete shots certifies that an end's target is reachable and
-// returns one witnessing line. Candidate grid is coarse but every
+// returns one witnessing line. Frost always bites. With systems:true
+// the search also chooses stone weight and sweep plans per stone
+// (stamina budget enforced); without, it is the restricted solver —
+// standard stone, no sweeping — used to certify that the last two
+// ends need the depth systems. Candidate grid is coarse but every
 // candidate is a legal input, so a found line is truly playable.
-export function solveEnd(levelIndex, { beamWidth = 12 } = {}) {
+export const SWEEP_PLANS = [[], [2.5], [3.2], [2.5, 4.2]];
+export function solveEnd(levelIndex, { beamWidth = 12, systems = false } = {}) {
   const level = LEVELS[levelIndex];
   const aims = [];
   for (let a = AIM_MIN; a <= AIM_MAX; a += 2) aims.push(a);
   const powers = [];
   for (let p = 15; p <= POWER_MAX; p += 2) powers.push(p);
   powers.push(POWER_MAX);
-  let beam = [{ stones: createEnd(levelIndex).stones, line: [] }];
+  const weights = systems ? Object.keys(STONE_WEIGHTS) : ['standard'];
+  const plans = systems ? SWEEP_PLANS : [[]];
+  let beam = [{ stones: createEnd(levelIndex).stones, line: [], stamina: 0 }];
   for (let stone = 0; stone < STONES_PER_END; stone++) {
     const next = [];
     for (const node of beam) {
       for (const aim of aims) {
         for (const power of powers) {
           for (const spin of [1, -1]) {
-            const r = simulateShot(node.stones, { aim, power, spin }, { record: false, dt: 1 / 30 });
-            next.push({
-              stones: r.stones,
-              line: [...node.line, { aim, power, spin }],
-              value: layoutValue(r.stones),
-              points: r.score.red,
-            });
+            for (const weight of weights) {
+              for (const sweep of plans) {
+                if (node.stamina + sweep.length > SWEEP_STAMINA) continue;
+                const r = simulateShot(node.stones, { aim, power, spin },
+                  { record: false, dt: 1 / 30, frost: level.frost, weight, sweepTimes: sweep });
+                next.push({
+                  stones: r.stones,
+                  line: [...node.line, { aim, power, spin, weight, sweep }],
+                  value: layoutValue(r.stones),
+                  points: r.score.red,
+                  stamina: node.stamina + sweep.length,
+                });
+              }
+            }
           }
         }
       }
@@ -360,19 +392,24 @@ export function solveEnd(levelIndex, { beamWidth = 12 } = {}) {
       if (kept.length >= beamWidth) break;
     }
     beam = kept;
-    const winner = beam.find((n) => n.points >= level.target && stone === STONES_PER_END - 1);
-    if (winner) return { points: winner.points, line: winner.line };
   }
   const best = beam.reduce((a, b) => (b.points > a.points ? b : a), beam[0]);
   return { points: best.points, line: best.line };
 }
 
-// Play a whole end with a fixed shot list (bots / tests).
+// Play a whole end with a fixed shot list (bots / tests). Each shot
+// may carry weight + sweep (sweep times); frost defaults to the end's
+// marked patches, as in play.
 export function playEnd(levelIndex, shots, opts = {}) {
   let stones = createEnd(levelIndex).stones;
   let last = null;
   for (const shot of shots.slice(0, STONES_PER_END)) {
-    last = simulateShot(stones, shot, opts);
+    last = simulateShot(stones, shot, {
+      frost: LEVELS[levelIndex].frost,
+      weight: shot.weight || opts.weight,
+      sweepTimes: shot.sweep || shot.sweepTimes || opts.sweepTimes,
+      ...opts,
+    });
     stones = last.stones;
   }
   return { stones, score: scoreStones(stones), last };
