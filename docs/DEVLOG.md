@@ -1,5 +1,43 @@
 # Devlog — The Curling House
 
+## v0.4.0 — The brooms come out (2026-12-20)
+
+M4: the depth systems bind. Sweeping, frost and stone weight were
+defined and unit-tested from M1 and sealed in the UI; now they are
+the game, and the last two ends cannot be taken without them.
+
+- **Sweeping (S / Sweep button):** tap while a stone runs; the
+  brooms scrub ahead of it over a polished sheen and it runs farther
+  and straighter (friction ×0.42, curl ×0.35 for 1.25 s). Six
+  stamina an end, shown as broom pips on the plaque. The tap
+  re-simulates the running stone from that moment — the past
+  trajectory is identical, so the stone never jumps. Refused sweeps
+  (no stone running, already sweeping, sweepers spent, stone
+  settled) are named and free.
+- **Frost patches:** pale rough white discs painted exactly where
+  the sim's friction zones are (×1.75). Marked on ends II–XII; hints
+  teach reading them (curl left of the white, sweep through it).
+- **Stone weight (W / Stone button):** light (pale handle, slight),
+  standard, heavy (oxblood, brass band, taller) — readable from the
+  hack. Light floats, curls late and dies in the house; heavy runs
+  long and drives through takeouts. Constants retuned so the
+  tradeoffs bite (masses 0.72 / 1.0 / 1.38).
+- **System ends:** XI is redesigned as The Frost Field (frost band
+  across the whole road, counters at the front of the house) and
+  XII Last Stone gets a frost band before wide counters. Certified
+  in `tests/bot.js`: the restricted solver (standard stone, no
+  sweeping, wide beam, frost on) scores 1 and 2 against targets 2
+  and 3, while legal witness lines count 3 — XI by sweeping twice a
+  stone (the full stamina budget), XII with the light stone swept
+  across the white. Ends I–X remain restricted-solver certified.
+- One-strategy bots extended: always-heavy-max, always-light-draw
+  and sweep-spam-straight all fail every end (sweep-spam exposed a
+  soft End IV, fixed by moving its counter and adding frost).
+  Random bot now also randomises stone weight; still under 8%.
+- Sealed "?" chips replaced by live system chips (brooms left,
+  frost count, stone tradeoff); how-to rewritten for the systems.
+
+
 ## v0.1.0 — First ice (2026-12-20)
 
 M1 core, built locally at the chain from The Clockmender's Rings
